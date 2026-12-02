@@ -3878,6 +3878,13 @@ createServer(async (request, response) => {
     ["/korean/", "/korean"],
     ["/korean.html", "/korean"],
     ["/index.html", "/korean"],
+    ["/meetdrkim", "/meetdrkim.html"],
+    ["/meetdrkim/", "/meetdrkim.html"],
+    ["/dr-kim-story.html", "/meetdrkim.html"],
+    ["/articles", "/articles/"],
+    ["/articles/index.html", "/articles/"],
+    ["/articles/ko", "/articles/ko/"],
+    ["/articles/ko/index.html", "/articles/ko/"],
   ]);
   const canonicalPath = canonicalRedirects.get(pathname);
   if (canonicalPath && (request.method === "GET" || request.method === "HEAD")) {

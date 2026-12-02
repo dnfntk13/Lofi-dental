@@ -8,12 +8,14 @@ const urls = [...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]);
 const pages = new Map();
 for (const url of urls) {
   const path = new URL(url).pathname;
-  const file = path === '/' ? 'english/index.html' : path === '/korean' ? 'index.html' : path.slice(1);
+  const file = path === '/' ? 'english/index.html' : path === '/korean' ? 'index.html' : path.slice(1).replace(/\/$/, '/index.html');
   pages.set(url, await readFile(new URL(`../${file}`, import.meta.url), 'utf8'));
 }
 
 test('sitemap includes distinct public canonical pages with complete metadata', () => {
-  assert.equal(urls.length, 11);
+  for (const path of ['/', '/korean', '/articles/', '/articles/ko/', '/articles/dentist-near-andaz-seoul-gangnam.html', '/articles/ko/dentist-near-andaz-seoul-gangnam.html']) {
+    assert.ok(pages.has(origin + path), path);
+  }
   assert.equal(new Set(urls).size, urls.length);
   for (const [url, html] of pages) {
     assert.equal(new URL(url).origin, origin);
