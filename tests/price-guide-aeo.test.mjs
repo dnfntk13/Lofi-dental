@@ -14,18 +14,18 @@ test('all approved insurance-specific prices remain exact, without invented unit
     [[26000],[80000]], [[120000],[120000]],
     [[100000,150000],[100000,150000]], [[400000,500000],[600000,700000]],
     [[200000,450000],[400000,700000]], [[700000,900000],[1000000,1500000]],
-    [[20000],[80000,100000]], [[80000],[240000]]
+    [[20000],[80000,100000]]
   ].flat();
-  assert.equal(catalog.itemListElement.length, 16);
-  assert.equal(new Set(catalog.itemListElement.map(offer => offer['@id'])).size, 16);
-  catalog.itemListElement.forEach((offer, index) => {
+  assert.equal(catalog.itemListElement.length, 15);
+  assert.equal(new Set(catalog.itemListElement.map(offer => offer['@id'])).size, 15);
+  catalog.itemListElement.filter(o => o.itemOffered.identifier !== 'root-canal').forEach((offer, index) => {
     const price = offer.priceSpecification;
     assert.deepEqual(price.price === undefined ? [price.minPrice,price.maxPrice] : [price.price], expected[index]);
     assert.equal(price.priceCurrency, 'KRW');
     assert.equal(price.valueAddedTaxIncluded, undefined);
     assert.match(offer.name, index % 2 === 0 ? /with active KNHI/ : /without KNHI/);
     assert.match(offer.description, /does not mean all listed services are insured/);
-    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth · estimate','Per tooth, full course · estimate'];
+    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth · estimate'];
     assert.equal(offer.itemOffered.description, units[Math.floor(index / 2)]);
   });
 });

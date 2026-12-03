@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { fees, questions, reviewed } from '../content/public-prices.mjs';
+import { fees, questions, reviewed, rootCanal } from '../content/public-prices.mjs';
 
 const origin = 'https://lofiesthetic.com';
 const paths = { en: '/price-guide.html', ko: '/price-guide-ko.html' };
@@ -37,6 +37,16 @@ for (const [lang, t] of Object.entries(copy)) {
       priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
     };
   }));
+  const [low, high] = rootCanal.range;
+  const range = lang === 'ko'
+    ? `${low / 10000}만~${high / 10000}만 원`
+    : `₩${low.toLocaleString('en-US')}–₩${high.toLocaleString('en-US')}`;
+  offers.push({
+    '@type': 'Offer', '@id': url + '#root-canal-offer', url: url + '#root-canal',
+    name: rootCanal.names[i], description: rootCanal.unit[i], offeredBy: clinic,
+    itemOffered: { '@type': 'Service', identifier: rootCanal.id, name: rootCanal.names[i], description: rootCanal.unit[i], provider: clinic },
+    priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', minPrice: low, maxPrice: high, description: rootCanal.unit[i] }
+  });
   const schema = { '@context': 'https://schema.org', '@graph': [
     { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: reviewed, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
     { '@type': 'Dentist', ...clinic, name: t.brand, url: origin, address: { '@type': 'PostalAddress', streetAddress: '3F, 49 Apgujeong-ro 28-gil', addressLocality: 'Gangnam-gu', addressRegion: 'Seoul', addressCountry: 'KR' }, hasOfferCatalog: { '@id': url + '#price-catalog' } },
@@ -52,14 +62,15 @@ for (const [lang, t] of Object.entries(copy)) {
 <title>${t.title} | ${t.brand}</title><meta name="description" content="${t.intro}"><meta name="robots" content="index, follow">
 <link rel="canonical" href="${url}"><link rel="alternate" hreflang="en" href="${origin + paths.en}"><link rel="alternate" hreflang="ko" href="${origin + paths.ko}"><link rel="alternate" hreflang="x-default" href="${origin + paths.en}">
 <meta property="og:title" content="${t.title} | ${t.brand}"><meta property="og:description" content="${t.intro}"><meta property="og:url" content="${url}"><meta property="og:type" content="website">
-<link rel="stylesheet" href="/assets/price-guide.css?v=20261203"><script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>
+<link rel="stylesheet" href="/assets/price-guide.css?v=20261203b"><script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>
 </head><body><a class="skip-link" href="#prices">${t.skip}</a><div class="price-page">
 <header class="price-header"><a href="${t.homePath}"><img src="/assets/lofi-logo-violet.png" alt="${t.brand}" width="160" height="80"></a><nav><a href="${t.homePath}">${t.home}</a><a href="${paths[alternate]}" lang="${alternate}">${t.switch}</a><a href="${t.bookPath}">${t.book}</a></nav></header>
 <main><section class="price-intro"><h1>${t.title}</h1><p class="intro-copy">${t.intro}</p><div class="price-meta"><span>${t.money}</span><span>${t.date} <time datetime="${reviewed}">${reviewed}</time></span></div></section>
 <section id="prices"><h2>${t.table}</h2><p class="insurance-label" id="price-notes">${t.conditions}</p>
 <div class="price-table-wrap"><table aria-describedby="price-notes"><caption>${t.table}</caption><thead><tr><th scope="col">${t.treatment}</th><th scope="col">${t.insured}</th><th scope="col">${t.uninsured}</th></tr></thead><tbody>
 ${rows.join('\n')}
-</tbody></table></div></section>
+</tbody></table></div>
+<section id="root-canal" class="root-canal-fee"><h3>${escape(rootCanal.names[i])} <span>${range}</span></h3><p>${escape(rootCanal.unit[i])}</p></section></section>
 <section class="price-faq" id="price-questions"><h2>${t.more}</h2>
 ${questions.map(q => `<details id="${q.id}"${['pinhole-prices','price-inclusions'].includes(q.id) ? ' open' : ''}><summary>${escape(q[lang][0])}</summary><p>${escape(q[lang][1])}</p></details>`).join('\n')}
 <p class="price-guide-links">${t.related.map(([label,path]) => `<a href="${path}">${label}</a>`).join(' · ')}</p></section>

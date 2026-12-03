@@ -34,13 +34,21 @@ test('only four independent public read-only tools are exposed', async () => {
 
 test('approved prices and insurance differences are returned without invented units', async () => {
   const all = await call('get_dental_prices');
-  assert.equal(all.prices.length, 16);
+  assert.equal(all.prices.length, 15);
   assert.equal(all.pricesReviewedOn, '2026-12-03');
   assert.match(all.conditions, /does not mean all listed services are insured/);
   const implants = await call('get_dental_prices', { treatments: ['dental-implants'], insurance: 'without-knhi' });
   assert.equal(implants.prices.length, 1);
   assert.deepEqual([implants.prices[0].minPrice, implants.prices[0].maxPrice], [1000000, 1500000]);
   assert.equal(implants.prices[0].unit, 'Per tooth');
+  for (const insurance of ['both', 'with-knhi', 'without-knhi']) {
+    const root = await call('get_dental_prices', { treatments: ['root-canal'], insurance });
+    assert.equal(root.prices.length, 1);
+    const [fee] = root.prices;
+    assert.deepEqual([fee.minPrice, fee.maxPrice, fee.currency], [240000, 500000, 'KRW']);
+    assert.match(fee.unit, /per tooth for the full course/i);
+    assert.equal(fee.insuranceColumn, 'Published clinic fee range');
+  }
   const whitening = await call('get_dental_prices', { treatments: ['whitening'] });
   assert.deepEqual(whitening.prices.map(x => x.price), [120000,120000]);
   assert.ok(whitening.prices.every(x => x.unit === 'Per 15-minute cycle'));

@@ -8,8 +8,13 @@ export const fees = [
   { id: 'veneers', names: ['Veneer', '라미네이트'], unit: ['Per tooth', '치아 1개'], prices: [[200000,450000], [400000,700000]] },
   { id: 'dental-implants', names: ['Dental implant', '임플란트'], unit: ['Per tooth', '치아 1개'], prices: [[700000,900000], [1000000,1500000]] },
   { id: 'extraction', names: ['Tooth extraction', '발치'], unit: ['Per tooth · estimate', '치아 1개 · 예상 비용'], prices: [[20000], [80000,100000]] },
-  { id: 'root-canal', names: ['Root canal treatment', '신경치료'], unit: ['Per tooth, full course · estimate', '치아 1개 전체 과정 · 예상 비용'], prices: [[80000], [240000]] }
 ];
+
+export const rootCanal = {
+  id: 'root-canal', names: ['Root canal treatment', '신경치료(근관치료)'],
+  unit: ['Per tooth for the full course of root canal treatment', '치아 1개당 신경치료 전체 과정 기준'],
+  range: [240000, 500000]
+};
 
 export const questions = [
   { id: 'insurance-prices', en: ['How do the insurance columns work?', 'The columns show clinic fees by active Korean National Health Insurance enrollment. Eligibility for covered care is checked separately. For a cavity filling, the extent of the decay determines the fee within the listed range.'], ko: ['건강보험 가입 여부에 따른 금액은 어떻게 보나요?', '두 열은 국내 건강보험 가입 여부에 따른 병원 안내 금액입니다. 실제 급여 적용 여부는 별도로 확인합니다. 충치 충전 비용은 충치의 범위에 따라 표에 표시된 범위에서 달라집니다.'] },
