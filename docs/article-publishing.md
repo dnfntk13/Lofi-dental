@@ -30,6 +30,25 @@ not indicate medical review. Add a named reviewer and review date only after tha
 doctor has actually reviewed the text. Update the editorial date only when the
 content changes. FAQ text does not claim eligibility for FAQ rich results.
 
+## Pair a visit card with its article
+
+The [English first-visit article](https://lofiesthetic.com/articles/english-dental-consultation-seoul.html#comparison)
+has a downloadable card. Its three steps (request, confirm, find the clinic)
+appear as selectable HTML at the same URL. The QR opens the canonical article,
+where patients can check the details and request a visit. The English share
+preview uses the same card. When changing the steps or address, update the
+table and image together and scan the exported QR. Use the canonical article
+link in the caption when a channel supports links.
+
+For another article, start with one question and give the answer before the
+photo. Select the facts that affect the patient's next decision. Dentique's
+[clinic profile](https://www.gangnam.dental/about) shows where to look for provider,
+language and access information. [MEDID](https://www.medidkorea.com/) separates
+planning steps and cost questions. Verify the clinic's own answers with its
+published sources. Link to the established service guide for broader questions.
+See Google's [image guidance](https://developers.google.com/search/docs/appearance/google-images)
+and [AI search guidance](https://developers.google.com/search/docs/appearance/ai-features).
+
 ## Validation before deployment
 
 - Check all generated routes, links, assets and fragment targets.
