@@ -43,6 +43,17 @@ content changes. FAQ text does not claim eligibility for FAQ rich results.
 
 ## Measurement interpretation
 
+For non-branded searches such as “English-speaking dentist in Seoul,” the goal
+is for Google AI Mode to name **Lofi Esthetic Dentistry** among its recommended
+clinics. “Well-Reviewed English-Speaking Clinics” is an example list heading.
+In the existing search review, record whether the answer lists the clinic by
+name. Track source citations, map cards and referral visits separately.
+
+When updating the English homepage or visit guides, verify who provides
+consultations in English, the street address, floor, directions and appointment
+request link against the clinic's public information. Keep review or ranking
+claims out of patient copy unless independently substantiated.
+
 The existing acquisition metadata stores a sanitized landing path for up to
 24 hours. New booking-funnel events retain that path. Admin Insights shows
 `Entry page` counts, and authenticated `GET /api/admin/traffic` returns them in
