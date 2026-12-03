@@ -229,6 +229,15 @@
         <div class="metric"><p class="metric-label">Google Ads attributed requests</p><p class="metric-value" id="selectedGoogleBookings">—</p><p class="metric-note">First-party source; not Google’s conversion count</p></div>
       </section>
 
+      <section class="panel" style="margin-bottom:18px" aria-labelledby="aiReferralTitle">
+        <h2 class="panel-title" id="aiReferralTitle">AI referrals · <span class="period-label">Selected period</span></h2>
+        <div style="overflow-x:auto"><table style="width:100%;text-align:left" aria-labelledby="aiReferralTitle">
+          <thead><tr><th scope="col">Service</th><th scope="col">Referrer views</th><th scope="col">Tag-only views</th><th scope="col">Booking requests</th></tr></thead>
+          <tbody id="aiReferralRows"></tbody>
+        </table></div>
+        <p class="panel-note">Referrer views come from a recognized AI service. Tag-only views have an AI source tag and no recognized AI referrer. Requests use the source saved with the booking form. Consultations and first confirmed appointments have no verified AI attribution.</p>
+      </section>
+
       <section class="panel" style="margin-bottom:18px" aria-labelledby="bookingInsightsTitle">
         <h2 class="panel-title" id="bookingInsightsTitle">Booking requests · <span class="period-label">Selected period</span></h2>
         <p><strong id="bookingRequests">—</strong> saved requests · <strong id="googleAdsBookingRequests">—</strong> attributed to Google Ads</p>
@@ -501,6 +510,24 @@
         for(const [label,rows] of [['Device',f.byDevice||[]],['Source',f.bySource||[]],['Entry page',f.byLandingPath||[]]]){for(const row of rows){const p=document.createElement('p');p.textContent=label+' — '+row.label+': '+Object.keys(labels).map(k=>(row[k]||0)).join(' → ');breakdown.appendChild(p);}}
 
         renderInstagram(data.instagramCampaigns);
+        const aiRows = document.getElementById('aiReferralRows');
+        aiRows.replaceChildren();
+        if (data.aiReferrals) {
+          for (const row of [...data.aiReferrals.providers, { ...data.aiReferrals, provider: 'Total' }]) {
+            const tr = aiRows.insertRow();
+            const heading = document.createElement('th');
+            heading.scope = 'row';
+            heading.textContent = row.provider;
+            tr.appendChild(heading);
+            for (const value of [row.referredViews, row.taggedViews, row.bookingRequests]) {
+              tr.insertCell().textContent = formatter.format(value);
+            }
+          }
+        } else {
+          const cell = aiRows.insertRow().insertCell();
+          cell.colSpan = 4;
+          cell.textContent = 'AI referral data unavailable.';
+        }
         setText("bookingRequests", data.bookings?.total);
         setText("googleAdsBookingRequests", data.bookings?.googleAds);
         renderRows("bookingSources", Array.isArray(data.bookings?.bySource) ? data.bookings.bySource : []);

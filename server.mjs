@@ -10,6 +10,7 @@ import { publicConsultThreadWithoutPrices } from './lib/public-consult-price-pol
 import { deliverReminders } from './lib/reservation-reminders.mjs';
 import { funnelSteps, funnelSession, summarizeFunnel } from './lib/booking-funnel.mjs';
 import { campaignLabel } from './lib/instagram-campaign-insights.mjs';
+import { summarizeAiReferrals } from './lib/ai-referrals.mjs';
 import { organicEventKind, summarizeInstagramOrganic } from './lib/instagram-organic.mjs';
 import { validateCampaignAudit, summarizeCampaignAudit } from './lib/instagram-campaign-audit.mjs';
 import { createServer } from "node:http";
@@ -6125,6 +6126,7 @@ createServer(async (request, response) => {
         ...summarizeTraffic(events, titles, range),
         coverage: { truncated, note: truncated ? 'Traffic is limited to the latest 15,000 stored events in this range. Choose a shorter period for full traffic totals.' : 'Counts include stored records only; earlier unrecorded activity is not backfilled.' },
         bookingFunnel: summarizeFunnel(events),
+        aiReferrals: summarizeAiReferrals(events, records, range),
         instagramCampaigns: summarizeCampaignAudit(audit, titles, new Date(), range),
         bookings: summarizeBookingAttribution(records, range.from, titles, range.to),
         optOut: {
