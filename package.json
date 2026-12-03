@@ -7,6 +7,8 @@
     "node": ">=20.19"
   },
   "scripts": {
+    "check:articles": "node tools/build-articles.mjs --check",
+    "postinstall": "npm run check:articles",
     "build:articles": "node tools/build-articles.mjs",
     "build:prices": "node tools/build-price-guide-schema.mjs",
     "check:prices": "node --test tests/price-guide-aeo.test.mjs",

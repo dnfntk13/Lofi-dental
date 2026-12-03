@@ -24,6 +24,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify published article reviews
+        run: node tools/build-articles.mjs --check
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

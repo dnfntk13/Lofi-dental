@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { editionDigest, reviewForEdition } from '../lib/article-reviews.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { updated } from '../content/articles.mjs';
@@ -39,10 +40,14 @@ function answerContent(c, lang) {
   const table = c.table;
   return `<section id="comparison" class="journal-comparison"><h2>${esc(table.title)}</h2><div class="journal-table-scroll" role="region" aria-label="${esc(table.title)}" tabindex="0"><table><caption class="journal-sr-only">${esc(table.title)}</caption><thead><tr>${table.headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map(row => `<tr>${row.map((cell, i) => i === 0 ? `<th scope="row">${esc(cell)}</th>` : `<td>${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${c.visitCard ? `<p><a class="journal-text-link" href="/assets/story/${esc(c.visitCard)}" download>Save the visit card (PNG)</a></p>` : ''}</section><section id="questions" class="journal-faq"><h2>${lang === 'ko' ? '자주 묻는 질문' : 'Frequently asked questions'}</h2>${[[c.question, c.answer], ...c.faqs].map(([q, a]) => `<div><h3>${esc(q)}</h3><p>${esc(a)}</p></div>`).join('')}</section>`;
 }
+const reviewLedger = JSON.parse(fs.readFileSync(path.join(root, 'content/article-reviews.json'), 'utf8'));
+const inventory = process.argv.includes('--review-list');
+const checkOnly = process.argv.includes('--check');
+const output = new Map();
+const lastModified = new Map();
 function write(url, html) {
   const filename = path.join(root, url.endsWith('/') ? url + 'index.html' : url);
-  fs.mkdirSync(path.dirname(filename), { recursive: true });
-  fs.writeFileSync(filename, addGoogleTagToPage(html));
+  output.set(filename, addGoogleTagToPage(html));
 }
 for (const lang of ['en', 'ko']) {
   const t = ui[lang], other = lang === 'en' ? 'ko' : 'en';
@@ -57,11 +62,24 @@ for (const lang of ['en', 'ko']) {
     const breadcrumb = { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'lofi', item: origin + home(lang) }, { '@type': 'ListItem', position: 2, name: t.nav, item: origin + href(lang) }, { '@type': 'ListItem', position: 3, name: c.title, item: origin + url }] };
     const sections = c.sections.map(([title, ...paragraphs], n) => `<section id="section-${n + 1}"><h2>${esc(title)}</h2>${paragraphs.map(p => `<p>${esc(p)}</p>`).join('')}</section>`).join('\n');
     const related = [articles[(index + 1) % articles.length], articles[(index + 2) % articles.length]];
-    write(url, head(lang, c.title, c.description, url, alternate, [schema, breadcrumb], c.visitCard ?? a.image) + header(lang, alternate) + `<main id="main" class="journal-main"><article><header class="journal-intro"><a class="journal-back" href="${href(lang)}">← ${t.all}</a><p class="journal-kicker">${a.category[i]} · APGUJEONG, SEOUL</p><h1>${esc(c.title)}</h1><p class="journal-deck">${esc(c.intro)}</p><p class="journal-meta">lofi esthetic dentistry · ${t.updated} <time datetime="${modified}">${modified}</time></p><div class="journal-answer"><p class="journal-kicker">${lang === 'ko' ? '핵심 답변' : 'The short answer'}</p><p>${esc(c.directAnswer)}</p></div></header>
+    const body = `<article><header class="journal-intro"><a class="journal-back" href="${href(lang)}">← ${t.all}</a><p class="journal-kicker">${a.category[i]} · APGUJEONG, SEOUL</p><h1>${esc(c.title)}</h1><p class="journal-deck">${esc(c.intro)}</p><p class="journal-meta">lofi esthetic dentistry · ${t.updated} <time datetime="${modified}">${modified}</time></p><div class="journal-answer"><p class="journal-kicker">${lang === 'ko' ? '핵심 답변' : 'The short answer'}</p><p>${esc(c.directAnswer)}</p></div></header>
 <img class="journal-hero-image" src="/assets/story/${a.image}" alt="${esc(a.alt[i])}" width="1200" height="640">
-<div class="journal-reading-layout"><nav class="journal-toc" aria-label="${t.contents}"><p>${t.contents}</p><ol>${c.sections.map(([title], n) => `<li><a href="#section-${n + 1}">${esc(title)}</a></li>`).join('')}<li><a href="#comparison">${esc(c.table.title)}</a></li><li><a href="#questions">${lang === 'ko' ? '자주 묻는 질문' : 'Frequently asked questions'}</a></li></ol></nav><div class="journal-prose">${sections}${videoSection}${answerContent(c, lang)}<p><a href="${a.guide[i]}" class="journal-text-link">${t.guide} →</a></p>${a.mapLink ? `<p><a class="journal-text-link" href="${esc(a.mapLink)}">${lang === 'ko' ? '안다즈에서 구글 지도 길찾기' : 'Directions from Andaz on Google Maps'} ↗</a></p>` : ''}<aside class="journal-clinic"><h2>${lang === 'ko' ? '로우파이 치과에서 상담하기' : 'Consultation at lofi'}</h2><p>${lang === 'ko' ? '서울 강남구 압구정로28길 49, 3층. 영어 상담이 가능합니다.' : 'English consultation at 3F, 49 Apgujeong-ro 28-gil, Apgujeong, Gangnam, Seoul.'}</p><a href="${home(lang)}#meet-our-doctors">${lang === 'ko' ? 'Dr. Ryan Kim · Dr. Joey Chung 의료진 소개' : 'Meet Dr. Ryan Kim and Dr. Joey Chung'}</a></aside><aside class="journal-sources"><h2>${t.sources}</h2><ul>${a.sources.map(([title, link]) => `<li><a href="${link}">${esc(title)}</a></li>`).join('')}</ul><p>${t.note}</p></aside></div></div></article>
+<div class="journal-reading-layout"><nav class="journal-toc" aria-label="${t.contents}"><p>${t.contents}</p><ol>${c.sections.map(([title], n) => `<li><a href="#section-${n + 1}">${esc(title)}</a></li>`).join('')}<li><a href="#comparison">${esc(c.table.title)}</a></li><li><a href="#questions">${lang === 'ko' ? '자주 묻는 질문' : 'Frequently asked questions'}</a></li></ol></nav><div class="journal-prose">${sections}${videoSection}${answerContent(c, lang)}<p><a href="${a.guide[i]}" class="journal-text-link">${t.guide} →</a></p>${a.mapLink ? `<p><a class="journal-text-link" href="${esc(a.mapLink)}">${lang === 'ko' ? '안다즈에서 구글 지도 길찾기' : 'Directions from Andaz on Google Maps'} ↗</a></p>` : ''}<aside class="journal-clinic"><h2>${lang === 'ko' ? '로우파이 치과에서 상담하기' : 'Consultation at lofi'}</h2><p>${lang === 'ko' ? '서울 강남구 압구정로28길 49, 3층. 영어 상담이 가능합니다.' : 'English consultation at 3F, 49 Apgujeong-ro 28-gil, Apgujeong, Gangnam, Seoul.'}</p><a href="${home(lang)}#meet-our-doctors">${lang === 'ko' ? 'Dr. Ryan Kim · Dr. Joey Chung 의료진 소개' : 'Meet Dr. Ryan Kim and Dr. Joey Chung'}</a></aside><aside class="journal-sources"><h2>${t.sources}</h2><ul>${a.sources.map(([title, link]) => `<li><a href="${link}">${esc(title)}</a></li>`).join('')}</ul><p>${t.note}</p></aside></div></div></article>`;
+    const media = [a.image, c.visitCard].filter(Boolean).map(name => path.join(root, 'assets/story', name));
+    const digest = editionDigest(url, body, c.description, media);
+    if (inventory) {
+      console.log(JSON.stringify({ url: origin + url, title: c.title, digest }));
+      continue;
+    }
+    const review = reviewForEdition(url, digest, reviewLedger, lang);
+    const graph = [schema, breadcrumb, review.page];
+    const creditDate = reviewLedger[url][digest].creditPublishedOn;
+    lastModified.set(url, [modified, creditDate].sort().at(-1));
+    const article = body.replace('<div class="journal-answer">', review.html + '<div class="journal-answer">');
+    write(url, head(lang, c.title, c.description, url, alternate, graph, c.visitCard ?? a.image) + header(lang, alternate) + `<main id="main" class="journal-main">${article}
 <aside class="journal-cta"><h2>${t.cta}</h2><p>${t.ctaBody}</p><a class="journal-button" href="/reservation/${lang === 'ko' ? '?lang=ko' : ''}">${t.book} ↗</a> <a class="journal-text-link" href="${lang === 'ko' ? '/price-guide-ko.html' : '/price-guide.html'}">${lang === 'ko' ? '진료비 안내' : 'Treatment fees'}</a></aside><section class="journal-related" aria-labelledby="related-title"><h2 id="related-title">${t.related}</h2>${cards(lang, related)}</section></main>` + footer(lang));
   }
+  if (inventory || checkOnly) continue;
   const file = path.join(root, lang === 'en' ? 'english/index.html' : 'index.html');
   let html = fs.readFileSync(file, 'utf8');
   const section = `<!-- articles:start -->\n<section class="section journal-home" id="articles" aria-labelledby="articles-title"><div class="journal-home-heading"><div><p class="section-label">LOFI JOURNAL</p><h2 id="articles-title">${t.teaser}</h2></div><a class="journal-text-link" href="${href(lang)}">${t.more} ↗</a></div><p class="journal-home-intro">${t.intro}</p>${cards(lang, articles.slice(0, 3))}</section>\n<!-- articles:end -->`;
@@ -69,8 +87,26 @@ for (const lang of ['en', 'ko']) {
   else html = html.replace('</main>', section + '\n      </main>');
   if (!html.includes('href="/assets/articles.css"')) html = html.replace('</head>', '<link rel="stylesheet" href="/assets/articles.css">\n</head>');
   if (!html.includes('class="journal-nav-link"')) html = html.replace('<a class="lang-toggle"', `<a class="journal-nav-link" href="#articles">${t.nav}</a><a class="lang-toggle"`);
-  fs.writeFileSync(file, html);
+  output.set(file, html);
 }
+if (inventory) process.exit(0);
+const directory = path.join(root, 'articles');
+for (const requested of fs.readdirSync(directory, { recursive: true })) {
+  if (requested.endsWith('.html') && !output.has(path.join(directory, requested))) {
+    throw new Error('Article outside the review inventory: ' + requested);
+  }
+}
+for (const [filename, html] of output) {
+  if (checkOnly) {
+    if (fs.readFileSync(filename, 'utf8').replaceAll('\r\n', '\n') !== html.replaceAll('\r\n', '\n')) {
+      throw new Error('Published HTML differs from reviewed source: ' + path.relative(root, filename));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, html);
+  }
+}
+if (checkOnly) process.exit(0);
 const sitemapPath = path.join(root, 'sitemap.xml');
 // Contextual links make the library discoverable from established treatment pages.
 for (const a of articles.filter(a => a.slug !== 'dentist-near-andaz-seoul-gangnam')) {
@@ -87,7 +123,7 @@ for (const a of articles.filter(a => a.slug !== 'dentist-near-andaz-seoul-gangna
   }
 }
 let sitemap = fs.readFileSync(sitemapPath, 'utf8').replace(/\s*<!-- articles:start -->[\s\S]*?<!-- articles:end -->/, '');
-const entries = ['', ...articles.map(a => a.slug)].flatMap(slug => ['en', 'ko'].map(lang => `<url><loc>${origin + href(lang, slug)}</loc><lastmod>${articles.find(a => a.slug === slug)?.updated ?? updated}</lastmod><xhtml:link rel="alternate" hreflang="en" href="${origin + href('en', slug)}"/><xhtml:link rel="alternate" hreflang="ko" href="${origin + href('ko', slug)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${origin + href('en', slug)}"/></url>`));
+const entries = ['', ...articles.map(a => a.slug)].flatMap(slug => ['en', 'ko'].map(lang => `<url><loc>${origin + href(lang, slug)}</loc><lastmod>${lastModified.get(href(lang, slug)) ?? updated}</lastmod><xhtml:link rel="alternate" hreflang="en" href="${origin + href('en', slug)}"/><xhtml:link rel="alternate" hreflang="ko" href="${origin + href('ko', slug)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${origin + href('en', slug)}"/></url>`));
 sitemap = sitemap.replace('</urlset>', `  <!-- articles:start -->\n  ${entries.join('\n  ')}\n  <!-- articles:end -->\n</urlset>`);
 fs.writeFileSync(sitemapPath, sitemap);
 console.log(`Built ${articles.length * 2} articles, two indexes, homepage sections and sitemap entries.`);

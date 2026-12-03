@@ -25,10 +25,26 @@ consultation link. Use verified local details and natural treatment terminology.
 Do not add prices, guaranteed outcomes, invented visit durations or hotel
 partnership claims. Keep personal or patient details out of these files.
 
-The publisher is the clinic. The doctor profile link identifies the team; it does
-not indicate medical review. Add a named reviewer and review date only after that
-doctor has actually reviewed the text. Update the editorial date only when the
-content changes. FAQ text does not claim eligibility for FAQ rich results.
+The clinic publishes each article. Before publishing a new article or revising
+one, show the final language edition, illustrations and sources to both Dr. Ryan
+Kim and Dr. Joey Chung. Record each doctor's actual confirmation for that edition
+in the clinic's private editorial record. The director confirmed both doctors'
+reviews of all 14 existing editions on 2026-12-03. Their review dates were not
+provided. Keep the actual review date distinct from confirmation and release dates.
+
+1. Run `node tools/build-articles.mjs --review-list` to list each canonical URL,
+   title and SHA-256 digest. Share the final copy with its matching digest.
+2. After both reviews, append the digest under its URL in
+   `content/article-reviews.json`. Set `reviewers.ryan` and `reviewers.joey` to
+   identifiers for the private evidence and `creditPublishedOn` to the public
+   credit's release date. Keep earlier records. Never copy a previous approval to
+   a new digest or infer approval for a translation.
+3. Run `npm run build:articles` and `npm run check:articles`. The checks cover the
+   edition text, linked sources and local article images, including visit cards.
+   The renderer uses the same two profile identities for the visible credits and
+   the web page's structured data. The install and Pages deployment checks reject
+   missing approvals and hand-edited article HTML. Keep generated pages in the
+   same release as the approval records.
 
 ## Pair a visit card with its article
 
