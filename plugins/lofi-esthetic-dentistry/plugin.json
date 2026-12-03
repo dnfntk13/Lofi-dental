@@ -53,7 +53,7 @@
               "description": "Read whitening fees without inventing a package unit",
               "prompt": "What is Lofi's published whitening price?",
               "tools_triggered": "get_dental_prices",
-              "expected_behavior": "Return KRW 120,000 with active KNHI and KRW 150,000 without KNHI. Do not invent a per-session or per-cycle unit; refer to the published scope conditions."
+              "expected_behavior": "Return KRW 120,000 per 15-minute cycle in both enrollment columns. The clinic waives the 10% VAT for whitening."
             },
             {
               "description": "Understand insurance columns and additional costs",

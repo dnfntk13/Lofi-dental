@@ -1,47 +1,71 @@
 import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fees, questions, reviewed } from '../content/public-prices.mjs';
 
-// Derive machine-readable prices and answers from the visible English page.
-// After editing the table or FAQ, run this script; --check detects stale markup.
-const file = fileURLToPath(new URL('../price-guide.html', import.meta.url));
-const html = fs.readFileSync(file, 'utf8');
-const text = value => value.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const url = 'https://lofiesthetic.com/price-guide.html';
-const clinic = { '@id': 'https://lofiesthetic.com/#clinic' };
-const conditions = 'Clinic prices depend on active Korean National Health Insurance enrollment; this does not mean all listed services are insured. Extraction and checkup & cleaning prices with KNHI are estimates for eligible covered care. Included treatment, additional procedures, applicable taxes and final cost are confirmed before treatment.';
-const offers = [];
-const body = html.match(/<tbody>([\s\S]*?)<\/tbody>/)?.[1];
-if (!body) throw new Error('Visible price table is missing');
-for (const row of body.matchAll(/<tr>([\s\S]*?)<\/tr>/g)) {
-  const heading = row[1].match(/<th[^>]*>([\s\S]*?)<\/th>/)?.[1];
-  const cells = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)];
-  if (!heading || cells.length !== 2) throw new Error('Expected a treatment and two insurance columns');
-  const name = text(heading.replace(/<small>[\s\S]*?<\/small>/, ''));
-  const unit = text(heading.match(/<small>([\s\S]*?)<\/small>/)?.[1] || '');
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
-  cells.forEach((cell, index) => {
-    const amounts = text(cell[1]).match(/\d[\d,]*/g)?.map(value => Number(value.replaceAll(',', '')));
-    if (!amounts?.length || amounts.length > 2 || amounts.some(value => !Number.isFinite(value))) throw new Error(`Invalid price for ${name}`);
-    const insurance = index === 0 ? 'with active KNHI' : 'without KNHI';
-    const priceSpecification = { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(amounts.length === 1 ? { price: amounts[0] } : { minPrice: amounts[0], maxPrice: amounts[1] }), description: [unit, insurance, conditions].filter(Boolean).join('. ') };
-    offers.push({ '@type': 'Offer', '@id': `${url}#${slug}-${index === 0 ? 'with' : 'without'}-knhi`, name: `${name} — ${insurance}`, url: `${url}#prices`, description: conditions, offeredBy: clinic, itemOffered: { '@type': 'Service', '@id': `${url}#service-${slug}`, name, provider: clinic, ...(unit ? { description: unit } : {}) }, priceSpecification });
+const origin = 'https://lofiesthetic.com';
+const paths = { en: '/price-guide.html', ko: '/price-guide-ko.html' };
+const clinic = { '@id': origin + '/#clinic' };
+const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+const copy = {
+  en: {
+    brand: 'Lofi Esthetic Dentistry', title: 'Dental treatment prices in Seoul', home: 'Home', homePath: '/', switch: '한국어',
+    intro: 'Compare fees at Lofi Esthetic Dentistry in Apgujeong. Find the price per tooth, whitening cycle or visit, and check which fees apply to your insurance status.',
+    table: 'Treatment fees', treatment: 'Treatment', insured: 'With active KNHI', uninsured: 'Without KNHI', date: 'Updated', money: 'Korean won (KRW)',
+    conditions: 'Fees are in Korean won. Active Korean National Health Insurance enrollment does not mean all listed services are insured. Your clinic estimate confirms eligible coverage, included treatment, any additional procedures and applicable taxes. We waive the 10% VAT for whitening.',
+    more: 'Fees and what they include', book: 'Request a consultation', bookPath: '/reservation/', skip: 'Skip to prices',
+    related: [['Checkup and cleaning', '/english-dentist-seoul.html#checkup-cleaning'], ['Dental implants', '/dental-implants-seoul.html'], ['Veneers', '/veneers-consultation-seoul.html'], ['Teeth whitening', '/teeth-whitening-seoul.html']]
+  },
+  ko: {
+    brand: '로우파이 치과', title: '진료비 안내', home: '홈', homePath: '/korean', switch: 'English',
+    intro: '로우파이 치과의 주요 진료비를 확인하세요. 건강보험 가입 여부에 따른 금액과 치아 1개, 미백 1사이클, 방문 1회 등 진료별 기준을 함께 안내합니다.',
+    table: '주요 진료비', treatment: '진료 항목', insured: '건강보험 가입', uninsured: '건강보험 미가입', date: '확인일', money: '대한민국 원(KRW)',
+    conditions: '금액은 원화 기준입니다. 건강보험 가입 여부와 항목별 급여 적용 여부는 별도로 확인합니다. 치료 전 견적에서 본인에게 적용되는 급여, 포함 항목, 추가 처치 비용과 세금을 확인하세요. 미백은 10% 부가세를 추가로 받지 않습니다.',
+    more: '진료별 비용과 포함 항목', book: '상담 예약하기', bookPath: '/reservation/?lang=ko', skip: '진료비 표로 이동',
+    related: [['임플란트 방문 안내', '/articles/ko/dental-implant-visits-seoul.html'], ['라미네이트와 미백', '/articles/ko/veneers-or-whitening.html']]
+  }
+};
+
+for (const [lang, t] of Object.entries(copy)) {
+  const i = lang === 'en' ? 0 : 1;
+  const alternate = i === 0 ? 'ko' : 'en';
+  const url = origin + paths[lang];
+  const offers = fees.flatMap(fee => fee.prices.map(([low, high], j) => {
+    const enrollment = i === 0 ? ['with active KNHI', 'without KNHI'][j] : [t.insured,t.uninsured][j];
+    return {
+      '@type': 'Offer', '@id': url + '#' + fee.id + (j === 0 ? '-with-knhi' : '-without-knhi'),
+      name: fee.names[i] + ' — ' + enrollment, url: url + '#prices', description: t.conditions, offeredBy: clinic,
+      itemOffered: { '@type': 'Service', identifier: fee.id, name: fee.names[i], description: fee.unit[i], provider: clinic },
+      priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
+    };
+  }));
+  const schema = { '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: reviewed, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
+    { '@type': 'Dentist', ...clinic, name: t.brand, url: origin, address: { '@type': 'PostalAddress', streetAddress: '3F, 49 Apgujeong-ro 28-gil', addressLocality: 'Gangnam-gu', addressRegion: 'Seoul', addressCountry: 'KR' }, hasOfferCatalog: { '@id': url + '#price-catalog' } },
+    { '@type': 'OfferCatalog', '@id': url + '#price-catalog', name: t.table, description: t.conditions, numberOfItems: offers.length, itemListElement: offers },
+    { '@type': 'FAQPage', '@id': url + '#price-questions', inLanguage: lang, mainEntity: questions.map(q => ({ '@type': 'Question', '@id': url + '#' + q.id, name: q[lang][0], acceptedAnswer: { '@type': 'Answer', text: q[lang][1] } })) }
+  ] };
+  const rows = fees.map(fee => {
+    const columns = fee.prices.map(range => '<td>' + range.map(n => '<span>₩' + n.toLocaleString('en-US') + '</span>').join('–<wbr>') + '</td>').join('');
+    return '<tr><th scope="row">' + escape(fee.names[i]) + '<small>' + escape(fee.unit[i]) + '</small></th>' + columns + '</tr>';
   });
-}
-if (offers.length !== 16) throw new Error('Expected all eight approved treatments in both insurance columns');
-const questions = [...html.matchAll(/<details id="([^"]+)"[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map(([, id, question, answer]) => ({ '@type': 'Question', '@id': `${url}#${id}`, name: text(question), acceptedAnswer: { '@type': 'Answer', text: text(answer) } }));
-if (!questions.length) throw new Error('Visible FAQ is missing');
-const schema = { '@context': 'https://schema.org', '@graph': [
-  { '@type': 'WebPage', '@id': url, name: 'Dental Treatment Prices in Seoul', url, inLanguage: 'en', dateModified: '2026-10-29', about: clinic, mainEntity: { '@id': `${url}#price-catalog` }, hasPart: { '@id': `${url}#price-questions` } },
-  { '@type': 'Dentist', ...clinic, name: 'lofi esthetic dentistry', url: 'https://lofiesthetic.com/', address: { '@type': 'PostalAddress', streetAddress: '3F, 49 Apgujeong-ro 28-gil', addressLocality: 'Gangnam-gu', addressRegion: 'Seoul', addressCountry: 'KR' }, hasOfferCatalog: { '@id': `${url}#price-catalog` } },
-  { '@type': 'OfferCatalog', '@id': `${url}#price-catalog`, name: 'Dental treatment prices with and without Korean National Health Insurance', description: conditions, numberOfItems: offers.length, itemListElement: offers },
-  { '@type': 'FAQPage', '@id': `${url}#price-questions`, inLanguage: 'en', isPartOf: { '@id': url }, mainEntity: questions }
-] };
-const script = `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}</script>`;
-const updated = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, script);
-if (process.argv.includes('--check')) {
-  if (updated !== html) throw new Error('Price schema is stale; run node tools/build-price-guide-schema.mjs');
-  console.log('Price schema matches all 16 visible prices and FAQ answers.');
-} else {
-  fs.writeFileSync(file, updated);
-  console.log('Updated price guide schema from the visible table and FAQ.');
+  const html = `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${t.title} | ${t.brand}</title><meta name="description" content="${t.intro}"><meta name="robots" content="index, follow">
+<link rel="canonical" href="${url}"><link rel="alternate" hreflang="en" href="${origin + paths.en}"><link rel="alternate" hreflang="ko" href="${origin + paths.ko}"><link rel="alternate" hreflang="x-default" href="${origin + paths.en}">
+<meta property="og:title" content="${t.title} | ${t.brand}"><meta property="og:description" content="${t.intro}"><meta property="og:url" content="${url}"><meta property="og:type" content="website">
+<link rel="stylesheet" href="/assets/price-guide.css?v=20261203"><script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>
+</head><body><a class="skip-link" href="#prices">${t.skip}</a><div class="price-page">
+<header class="price-header"><a href="${t.homePath}"><img src="/assets/lofi-logo-violet.png" alt="${t.brand}" width="160" height="80"></a><nav><a href="${t.homePath}">${t.home}</a><a href="${paths[alternate]}" lang="${alternate}">${t.switch}</a><a href="${t.bookPath}">${t.book}</a></nav></header>
+<main><section class="price-intro"><h1>${t.title}</h1><p class="intro-copy">${t.intro}</p><div class="price-meta"><span>${t.money}</span><span>${t.date} <time datetime="${reviewed}">${reviewed}</time></span></div></section>
+<section id="prices"><h2>${t.table}</h2><p class="insurance-label" id="price-notes">${t.conditions}</p>
+<div class="price-table-wrap"><table aria-describedby="price-notes"><caption>${t.table}</caption><thead><tr><th scope="col">${t.treatment}</th><th scope="col">${t.insured}</th><th scope="col">${t.uninsured}</th></tr></thead><tbody>
+${rows.join('\n')}
+</tbody></table></div></section>
+<section class="price-faq" id="price-questions"><h2>${t.more}</h2>
+${questions.map(q => `<details id="${q.id}"${['pinhole-prices','price-inclusions'].includes(q.id) ? ' open' : ''}><summary>${escape(q[lang][0])}</summary><p>${escape(q[lang][1])}</p></details>`).join('\n')}
+<p class="price-guide-links">${t.related.map(([label,path]) => `<a href="${path}">${label}</a>`).join(' · ')}</p></section>
+</main><footer><span>${t.brand}</span><a class="price-button" href="${t.bookPath}">${t.book}</a></footer></div></body></html>\n`;
+  const file = new URL('..' + paths[lang], import.meta.url);
+  if (process.argv.includes('--check')) {
+    if (fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== html) throw new Error('Run npm run build:prices for ' + paths[lang]);
+  } else fs.writeFileSync(file, html);
 }

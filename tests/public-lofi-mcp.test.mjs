@@ -35,20 +35,20 @@ test('only four independent public read-only tools are exposed', async () => {
 test('approved prices and insurance differences are returned without invented units', async () => {
   const all = await call('get_dental_prices');
   assert.equal(all.prices.length, 16);
-  assert.equal(all.pricesReviewedOn, '2026-10-28');
+  assert.equal(all.pricesReviewedOn, '2026-12-03');
   assert.match(all.conditions, /does not mean all listed services are insured/);
   const implants = await call('get_dental_prices', { treatments: ['dental-implants'], insurance: 'without-knhi' });
   assert.equal(implants.prices.length, 1);
   assert.deepEqual([implants.prices[0].minPrice, implants.prices[0].maxPrice], [1000000, 1500000]);
   assert.equal(implants.prices[0].unit, 'Per tooth');
   const whitening = await call('get_dental_prices', { treatments: ['whitening'] });
-  assert.deepEqual(whitening.prices.map(x => x.price), [120000,150000]);
-  assert.ok(whitening.prices.every(x => x.unit === undefined));
+  assert.deepEqual(whitening.prices.map(x => x.price), [120000,120000]);
+  assert.ok(whitening.prices.every(x => x.unit === 'Per 15-minute cycle'));
 });
 
 test('all FAQ answers, clinic details and all five guides have public source links', async () => {
   const faq = await call('get_price_questions');
-  assert.equal(faq.questions.length, 5);
+  assert.equal(faq.questions.length, 7);
   const clinic = await call('get_clinic_information');
   assert.match(clinic.address, /49 Apgujeong-ro 28-gil/);
   assert.match(clinic.regularHours, /Mon–Fri 10am–7pm/);
