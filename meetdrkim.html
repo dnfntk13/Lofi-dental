@@ -286,14 +286,13 @@
         box-shadow: 0 14px 30px rgba(32, 49, 43, 0.06);
       }
 
-      .video-frame video {
+      .video-frame iframe {
         position: absolute;
         inset: 0;
         width: 100%;
         height: 100%;
         display: block;
-        object-fit: cover;
-        filter: brightness(0.82) contrast(0.96) saturate(0.94);
+        border: 0;
       }
 
       body.play-mode .nav-back,
@@ -377,10 +376,15 @@
             <h1 class="profile-title">Meet Dr. Ryan Kim</h1>
             <p class="profile-role">Dr. Ryan Kim is a co-founder and the Chief Dental Officer of Concourse.</p>
             <div class="video-frame">
-              <video controls playsinline preload="metadata">
-                <source src="assets/story/meet-dr-kim.mp4" type="video/mp4" />
-              </video>
+              <iframe
+                src="https://www.youtube.com/embed/Bx5JKsYzP-Y?playsinline=1"
+                title="Dr. Ryan Kim: My thoughts on quality vs affordable dentistry"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                allowfullscreen
+              ></iframe>
             </div>
+            <p><a href="https://www.instagram.com/reel/Dft6Z2JJN8A/">Watch the original reel on Instagram</a></p>
           </section>
 
           <section class="career-highlight" aria-labelledby="career-title">
