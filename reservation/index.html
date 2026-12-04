@@ -412,6 +412,7 @@
         margin: 12px 0 0;
         font-size: 0.9rem;
       }
+      .booking-channel { margin: 0 0 10px; line-height: 1.6; }
       .app-download a {
         color: var(--ink);
         text-decoration: underline;
@@ -1480,6 +1481,7 @@
 
         <div class="usage-guide" aria-label="How to use this reservation form">
           <p class="usage-title" id="usageTitle">How to book</p>
+          <p id="concourseBooking" class="app-download booking-channel">International patients can request an appointment at Lofi Esthetic Dentistry through <a href="https://www.concourse.to/en/clinics/lofi-esthetic-dentistry">Concourse</a>.</p>
           <ol class="usage-list">
             <li id="usageStepDate">Choose an available date on the calendar.</li>
             <li id="usageStepTime">Select a time below the calendar.</li>
@@ -1512,6 +1514,7 @@
       const selectedDayText = document.getElementById("selectedDayText");
       const manageReservationLink = document.getElementById('manageReservationLink');
       if (new URLSearchParams(location.search).get('lang') === 'ko') {
+        document.getElementById("concourseBooking").hidden = true;
         document.getElementById("concourseDownload").hidden = true;
         manageReservationLink.textContent = '이미 예약하셨나요? 예약 일정 변경';
         manageReservationLink.href = '/reservation/manage.html?lang=ko';
