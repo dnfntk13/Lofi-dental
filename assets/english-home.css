@@ -43,6 +43,9 @@
 
 [data-home-preserved] .main-treatments h2 { margin-bottom: 12px; }
 [data-home-preserved] .treatment-name { font-size: 16px; line-height: 1.35; }
+@media (min-width: 761px) {
+  [data-home-preserved] .treatment-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 [data-home-preserved] .treatment-detail { font-size: 14px; line-height: 1.5; margin-top: 5px; }
 
 [data-home-preserved] .hero-actions .btn,

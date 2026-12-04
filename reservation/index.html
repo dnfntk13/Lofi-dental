@@ -1447,7 +1447,6 @@
         </svg>
       </a>
       <section class="board" aria-label="Date selection window">
-        <h1 id="analysisTitle" class="usage-title" style="margin:16px 18px" hidden>Comprehensive Dental, Sleep Apnea, and Airway Analysis in Seoul</h1>
         <p style="margin:0;padding:14px 18px;text-align:center;border-bottom:1px solid #e4def8"><a id="manageReservationLink" href="/reservation/manage.html" style="color:#675286">Already booked? Change your appointment</a></p>
         <div class="board-head">
           <div>
@@ -1532,16 +1531,6 @@
       let clipTimer = null;
       const params = new URLSearchParams(window.location.search);
       const isKorean = params.get("lang") === "ko";
-      const bookingAnalysis = params.get("service") === "dental-airway-analysis";
-      document.getElementById("analysisTitle").hidden = !bookingAnalysis;
-
-      function selectTime(date, time) {
-        const query = new URLSearchParams({ date, time });
-        if (isKorean) query.set("lang", "ko");
-        if (bookingAnalysis) query.set("service", "dental-airway-analysis");
-        window.lofiFunnel?.track("time_selected");
-        window.location.href = "/reservation/concerns.html?" + query;
-      }
       const locale = isKorean ? "ko-KR" : "en-US";
       const text = {
         date: isKorean ? "날짜" : "Date",
@@ -1992,7 +1981,17 @@
               continue;
             }
 
-            button.addEventListener("click", () => selectTime(dateForSlots, startTime));
+            button.addEventListener("click", () => {
+              const params = new URLSearchParams({
+                date: dateForSlots,
+                time: startTime,
+              });
+              if (isKorean) {
+                params.set("lang", "ko");
+              }
+              window.lofiFunnel?.track('time_selected');
+              window.location.href = `/reservation/concerns.html?${params.toString()}`;
+            });
             timeGrid.appendChild(button);
           }
         });
@@ -2157,7 +2156,7 @@
           if(userSelectedDate){rec.textContent='';return;}
           const available=times.filter(m=>!reserved.has(formatTimeKey(m)));if(!available.length)continue;
           selectedDateISO=iso;viewYear=candidate.getFullYear();viewMonth=candidate.getMonth();selectedDayText.textContent=formatLongDate(iso);renderCalendar();await buildTimeSlots();rec.textContent='';
-          available.slice(0,3).forEach(m=>{const b=document.createElement('button');b.type='button';b.className='time-slot';b.textContent=formatLongDate(iso)+' · '+formatTime(m);b.onclick=()=>selectTime(iso,formatTime(m));rec.appendChild(b);});return;
+          available.slice(0,3).forEach(m=>{const b=document.createElement('button');b.type='button';b.className='time-slot';b.textContent=formatLongDate(iso)+' · '+formatTime(m);b.onclick=()=>{window.lofiFunnel?.track('time_selected');const q=new URLSearchParams({date:iso,time:formatTime(m)});if(isKorean)q.set('lang','ko');location.href='/reservation/concerns.html?'+q;};rec.appendChild(b);});return;
         }
         rec.textContent=isKorean?'현재 가능한 시간이 없습니다. 병원으로 문의해주세요.':'No available times. Please contact the clinic.';
       }

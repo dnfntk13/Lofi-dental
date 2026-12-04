@@ -340,16 +340,7 @@
 
           <div class="field">
             <label class="field-label" id="concernsLabel" for="treatment">Patient concerns</label>
-            <select id="treatment" class="text-input" required>
-              <option value="" data-ko="진료 항목 선택">Choose a treatment</option>
-              <option value="Veneers" data-ko="라미네이트">Veneers</option>
-              <option value="Whitening" data-ko="미백">Whitening</option>
-              <option value="Check-up" data-ko="검진">Check-up</option>
-              <option value="Clear aligners" data-ko="투명교정">Clear aligners</option>
-              <option id="analysisOption" value="Comprehensive Dental, Sleep Apnea, and Airway Analysis in Seoul" data-ko="치아·수면무호흡·기도 종합분석">Comprehensive Dental, Sleep Apnea, and Airway Analysis in Seoul</option>
-              <option value="Other" data-ko="기타">Other</option>
-            </select>
-            <label for="concerns" id="optionalLabel">Additional details (optional)</label><textarea id="concerns" class="concern-input" placeholder="Example: I want to fix dark front teeth and discuss veneers. I also have sensitivity on the upper left side."></textarea>
+            <select id="treatment" class="text-input" required><option value="">Choose a treatment</option><option>Veneers</option><option>Whitening</option><option>Check-up</option><option>Clear aligners</option><option>Other</option></select><label for="concerns" id="optionalLabel">Additional details (optional)</label><textarea id="concerns" class="concern-input" placeholder="Example: I want to fix dark front teeth and discuss veneers. I also have sensitivity on the upper left side."></textarea>
           </div>
 
           <div class="btn-row">
@@ -415,17 +406,7 @@
 
       document.getElementById('optionalLabel').textContent=isKorean?'추가 설명 (선택)':'Additional details (optional)';
       const photoNote=document.createElement('p');photoNote.textContent=isKorean?'사진은 선택사항입니다. 필요하면 예약 관련 이메일에 첨부해 보내주세요.':'Photos are optional. If helpful, attach them to your booking email reply.';document.getElementById('concerns').after(photoNote);
-      const treatmentSelect = document.getElementById('treatment');
-      if (isKorean) {
-        for (const option of treatmentSelect.options) option.textContent = option.dataset.ko;
-      }
-      const analysisOption = document.getElementById('analysisOption');
-      if (params.get('service') === 'dental-airway-analysis') analysisOption.selected = true;
-      function showRequestTitle() {
-        document.getElementById('pageTitle').textContent = analysisOption.selected ? analysisOption.textContent : text.title;
-      }
-      showRequestTitle();
-      treatmentSelect.addEventListener('change', showRequestTitle);
+      if(isKorean) Array.from(document.getElementById('treatment').options).forEach((o,i)=>{o.value=['','Veneers','Whitening','Check-up','Clear aligners','Other'][i];o.textContent=['진료 항목 선택','라미네이트','미백','검진','투명교정','기타'][i];});
       document.getElementById('pageCopy').style.display='block';
       document.getElementById('pageCopy').textContent=isKorean?'이메일 인증 후 예약을 신청합니다. 병원 확인 후 이메일로 최종 안내드립니다.':'Verify your email to request an appointment. The clinic will confirm by email after reviewing your request.';
       const concernForm = document.getElementById("concernForm");
