@@ -42,6 +42,10 @@
 }
 
 [data-home-preserved] .main-treatments h2 { margin-bottom: 12px; }
+[data-home-preserved] .treatment-list li { display: flex; padding: 0; }
+[data-home-preserved] .treatment-list li > a { display: block; flex: 1; padding: 14px 0; text-decoration: none; }
+[data-home-preserved] .treatment-list .treatment-name { text-decoration: underline; text-underline-offset: 3px; }
+[data-home-preserved] .treatment-list a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 [data-home-preserved] .treatment-name { font-size: 16px; line-height: 1.35; }
 @media (min-width: 761px) {
   [data-home-preserved] .treatment-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -93,7 +97,7 @@ body[data-home-preserved].lofi-floating-ctas .consult-chat-launch {
   [data-home-preserved] .hero-main .hero-eyebrow { margin-bottom: 14px; }
   [data-home-preserved] .hero-main h1 { font-size: clamp(38px, 10vw, 58px); margin-bottom: 0; }
   [data-home-preserved] .main-treatments { padding-top: 22px; }
-  [data-home-preserved] .treatment-list li { padding: 10px 0; }
+  [data-home-preserved] .treatment-list li > a { padding: 10px 0; }
   [data-home-preserved] .treatment-list { column-gap: 16px; }
   [data-home-preserved] .hero-actions { gap: 8px; }
   [data-home-preserved] .hero-actions .btn { padding: 10px 12px; }
