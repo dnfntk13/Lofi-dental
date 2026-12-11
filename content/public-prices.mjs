@@ -1,7 +1,7 @@
 // Standard website fees in KRW. Each price column is [amount] or [low, high].
 export const reviewed = '2026-12-03';
 export const fees = [
-  { id: 'checkup-cleaning', names: ['Checkup and cleaning', '검진·스케일링'], unit: ['Per visit', '1회 방문'], prices: [[26000], [80000]] },
+  { id: 'checkup-cleaning', names: ['Checkup and cleaning (including weekends)', '검진·스케일링'], unit: ['Per visit', '1회 방문'], prices: [[26000], [80000]] },
   { id: 'whitening', names: ['Teeth whitening', '치아 미백'], unit: ['Per 15-minute cycle', '15분 1사이클'], prices: [[120000], [120000]] },
   { id: 'fillings', names: ['Cavity filling', '충치 충전'], unit: ['Per tooth', '치아 1개'], prices: [[100000,150000], [100000,150000]] },
   { id: 'crowns', names: ['Dental crown', '크라운'], unit: ['Per tooth', '치아 1개'], prices: [[400000,500000], [600000,700000]] },

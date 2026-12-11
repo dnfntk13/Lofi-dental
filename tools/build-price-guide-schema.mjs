@@ -9,7 +9,7 @@ const copy = {
   en: {
     brand: 'Lofi Esthetic Dentistry', title: 'Dental treatment prices in Seoul', home: 'Home', homePath: '/', switch: '한국어',
     intro: 'Compare fees at Lofi Esthetic Dentistry in Apgujeong. Find the price per tooth, whitening cycle or visit, and check which fees apply to your insurance status.',
-    table: 'Treatment fees', treatment: 'Treatment', insured: 'With active KNHI', uninsured: 'Without KNHI', date: 'Updated', money: 'Korean won (KRW)',
+    table: 'Treatment fees', treatment: 'Treatment', insured: 'With active KNHI', uninsured: 'Without Korean National Health Insurance', date: 'Updated', money: 'Korean won (KRW)',
     conditions: 'Fees are in Korean won. Active Korean National Health Insurance enrollment does not mean all listed services are insured. Your clinic estimate confirms eligible coverage, included treatment, any additional procedures and applicable taxes. We waive the 10% VAT for whitening.',
     more: 'Fees and what they include', book: 'Request a consultation', bookPath: '/reservation/', skip: 'Skip to prices',
     related: [['Checkup and cleaning', '/english-dentist-seoul.html#checkup-cleaning'], ['Dental implants', '/dental-implants-seoul.html'], ['Veneers', '/veneers-consultation-seoul.html'], ['Teeth whitening', '/teeth-whitening-seoul.html']]
