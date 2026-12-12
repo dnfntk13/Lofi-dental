@@ -279,6 +279,7 @@
 
       .map-links {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
         padding-right: 1px;
@@ -791,7 +792,7 @@
       }
     </style>
   <link rel="stylesheet" href="/assets/site-refinement.css?v=20261001"><link rel="stylesheet" href="/assets/home-preserved.css?v=20261006">
-  <link rel="stylesheet" href="/assets/hotel-location.css?v=20261013-5">
+  <link rel="stylesheet" href="/assets/hotel-location.css?v=20261212">
   <link rel="stylesheet" href="/assets/main-treatments.css?v=20261014">
   <link rel="stylesheet" href="/assets/treatment-guides.css?v=20261015-articles">
   <link rel="stylesheet" href="/assets/doctors.css?v=20261018">
@@ -834,6 +835,10 @@
                 <circle cx="12" cy="9.5" r="2.7" fill="#fff" />
               </svg>
               <span>Google Maps</span>
+            </a>
+            <a class="map-link" href="https://kko.to/LSyAGOC_zt" target="_blank" rel="noopener noreferrer">
+              <svg class="map-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#fee500"/><path fill="#31261e" fill-rule="evenodd" d="M12 3a6.5 6.5 0 0 0-6.5 6.5C5.5 14 12 21 12 21s6.5-7 6.5-11.5A6.5 6.5 0 0 0 12 3Zm0 4a2.5 2.5 0 1 1 0 5 2.5 2.5 0 1 1 0-5Z"/></svg>
+              <span>Kakao Map</span>
             </a>
           </nav>
         </div>
@@ -961,7 +966,11 @@
         <section class="section hotel-location" id="location" aria-labelledby="hotel-location-title">
           <div class="hotel-location-heading">
             <div><p class="section-label">APGUJEONG · SEOUL</p><h2 id="hotel-location-title">Stay nearby. Visit with ease.</h2></div>
-            <a class="hotel-map-link" href="https://maps.app.goo.gl/aUHYHjDk8iaGqLKH7" target="_blank" rel="noopener noreferrer">Directions on Google Maps ↗</a>
+            <nav class="clinic-map-links" aria-label="Clinic maps">
+              <a href="https://naver.me/GlRG56vU" target="_blank" rel="noopener noreferrer">Naver Map</a>
+              <a class="hotel-map-link" href="https://maps.app.goo.gl/aUHYHjDk8iaGqLKH7" target="_blank" rel="noopener noreferrer">Google Maps</a>
+              <a href="https://kko.to/LSyAGOC_zt" target="_blank" rel="noopener noreferrer">Kakao Map</a>
+            </nav>
           </div>
           <div class="visitor-distance" data-visitor-distance data-distance-lang="en">
             <button type="button" class="distance-button">Refresh my location</button>

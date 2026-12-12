@@ -25,7 +25,9 @@
 .distance-button:focus-visible { outline: 3px solid #8975d5; outline-offset: 3px; }
 .visitor-distance .distance-result { margin: 0; color: #746b83; font-size: .9rem; line-height: 1.6; }
 .visitor-distance[data-distance-ready] .distance-result { color: #6650b8; font-size: 1.1rem; font-weight: 700; }
-.hotel-map-link { color: #6650b8; font-size: .9rem; text-underline-offset: 4px; }
+.clinic-map-links { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.clinic-map-links a { white-space: nowrap; }
+.hotel-location-heading .clinic-map-links a { color: #6650b8; font-size: .9rem; text-underline-offset: 4px; }
 .hotel-location-layout { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr); gap: 24px; }
 .hotel-map { display: block; width: 100%; height: 410px; border: 0; border-radius: 16px; background: #f3f1f7; }
 .nearby-hotels { min-width: 0; }
