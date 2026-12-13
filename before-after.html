@@ -485,25 +485,26 @@
       :is(.case-card-compare, .compare-view).is-zooming:fullscreen .before-after-compare,
       :is(.case-card-compare, .compare-view).is-zooming.compare-zoom-fallback .before-after-compare {
         flex: 0 0 auto;
-        width: min(86vw, 860px);
+        width: min(96vw, 1720px, calc((100dvh - 104px) * var(--view-ratio, 2)));
+        margin-top: 64px;
         max-width: none;
         max-height: none;
-        transform: scale(2);
+        transform: none;
         transform-origin: center;
       }
 
       :is(.case-card-compare, .compare-view).is-zooming.compare-zoom-fallback.compare-mobile-zoom .before-after-compare {
-        width: min(76dvh, 860px);
-        margin-top: calc(24dvh + 72px);
-        transform: rotate(90deg) scale(1.18);
+        width: min(94dvh, calc((100vw - 84px) * var(--view-ratio, 2)));
+        margin-top: 0;
+        transform: translateX(32px) rotate(90deg);
       }
 
       :is(.case-card-compare, .compare-view).compare-zoom-fallback.compare-mobile-zoom {
-        justify-content: flex-start;
+        justify-content: center;
         height: 100dvh;
         overflow-x: hidden;
         overflow-y: auto;
-        padding: 72px 18px 36px;
+        padding: 0;
       }
 
       :is(.case-card-compare, .compare-view).is-zooming:fullscreen .compare-label-row,
@@ -562,7 +563,7 @@
       }
 
       .case-caption::before {
-        content: "CASE 0" counter(case);
+        content: "CASE " counter(case, decimal-leading-zero);
         display: block;
         grid-column: 1 / -1;
         margin-bottom: 7px;
@@ -670,7 +671,7 @@
       }
     </style>
   <link rel="stylesheet" href="/assets/site-refinement.css?v=20261001">
-  <link rel="stylesheet" href="/assets/clinical-case-pairs.css?v=20261113">
+  <link rel="stylesheet" href="/assets/clinical-case-pairs.css?v=20261213">
 </head>
   <body>
     <div class="page">
@@ -692,9 +693,9 @@
           <h1 class="page-title" id="page-title">자연스러움을 설계한 변화</h1>
           <p class="page-description">각자의 얼굴과 미소에 조화롭게 어울리는 결과를 추구합니다.</p>
         </section>
-        <p class="clinical-case-jump"><a href="#case-05">추가 진료 사례 보기 <span aria-hidden="true">↓</span></a></p>
+        <p class="clinical-case-jump"><a href="#case-08">추가 진료 사례 보기 <span aria-hidden="true">↓</span></a></p>
         <section class="case-grid" aria-label="비포&애프터">
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-01">
             <div
               class="before-after-compare"
               tabindex="0"
@@ -715,12 +716,12 @@
                 <span class="compare-handle">↔</span>
               </div>
             </div>
-            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="200% 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
+            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Composite<br />Shade: A1</span>
+              <span class="case-details">재료: 레진<br />색조: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-02">
             <div class="case-view-grid">
               <section class="compare-view" style="--view-aspect: 706 / 495; --view-ratio: 1.4262626263; --view-offset: 0%">
                 <h2 class="compare-view-title">정면</h2>
@@ -742,10 +743,10 @@
               </section>
             </div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Porcelain(Rosetta)<br />Shade: A1</span>
+              <span class="case-details">재료: 도재 (Rosetta)<br />색조: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-03">
             <div
               class="before-after-compare"
               tabindex="0"
@@ -766,12 +767,12 @@
                 <span class="compare-handle">↔</span>
               </div>
             </div>
-            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="200% 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
+            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Porcelain(Emax)<br />Shade: A1</span>
+              <span class="case-details">재료: 도재 (Emax)<br />색조: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-04">
             <div class="case-view-grid">
               <section class="compare-view" style="--view-aspect: 8 / 5; --view-ratio: 1.6; --view-offset: 0%">
                 <h2 class="compare-view-title">정면</h2>
@@ -793,131 +794,91 @@
               </section>
             </div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Composite<br />Shade: A1</span>
+              <span class="case-details">재료: 레진<br />색조: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-05">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-08-28">2026-08-28</time></div>
-                <a href="assets/before-after/case-05-before.jpg" target="_blank" rel="noopener" aria-label="상악 8개 라미네이트 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-05-before.jpg" width="1580" height="776" alt="상악 8개 라미네이트 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-08-29">2026-08-29</time></div>
-                <a href="assets/before-after/case-05-after.jpg" target="_blank" rel="noopener" aria-label="상악 8개 라미네이트 · 치료 후 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-05-after.jpg" width="1519" height="768" alt="상악 8개 라미네이트 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
-            </div>
-            <figcaption class="case-caption">
-              <h2 class="clinical-case-title">상악 8개 라미네이트</h2>
-              <p class="clinical-case-note">치료 기간 중 하악 치아 미백도 함께 시행했습니다.</p>
-            </figcaption>
-          </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-06">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-08-10">2026-08-10</time></div>
-                <a href="assets/before-after/case-06-before.jpg" target="_blank" rel="noopener" aria-label="상악 6개 라미네이트 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-06-before.jpg" width="1613" height="907" alt="상악 6개 라미네이트 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-08-12">2026-08-12</time></div>
-                <a href="assets/before-after/case-06-after.jpg" target="_blank" rel="noopener" aria-label="상악 6개 라미네이트 · 치료 후 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-06-after.jpg" width="1604" height="792" alt="상악 6개 라미네이트 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
-            </div>
-            <figcaption class="case-caption">
-              <h2 class="clinical-case-title">상악 6개 라미네이트</h2>
-              <p class="clinical-case-note">치료 기간 중 하악 치아 미백도 함께 시행했습니다.</p>
-            </figcaption>
-          </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-08" style="counter-set: case 8">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-06-12">2026-06-12</time></div>
-                <a href="assets/before-after/case-08-before.jpg" target="_blank" rel="noopener" aria-label="전문가 미백 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-08-before.jpg" width="1942" height="793" alt="전문가 미백 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-06-12">2026-06-12</time></div>
-                <a href="assets/before-after/case-08-after.jpg" target="_blank" rel="noopener" aria-label="전문가 미백 · 치료 후 · 원본 크기로 보기">
+          <figure class="case-card case-card-compare" id="case-08">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2240 / 1486"
+                 aria-label="전문가 미백 치료 전후 비교">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-08-after.jpg" width="2240" height="1486" alt="전문가 미백 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-08-before.jpg" width="1942" height="793" alt="전문가 미백 · 치료 전" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-06-12">2026-06-12</time></span>
+              <button class="compare-zoom" type="button" aria-label="전문가 미백 비교 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-06-12">2026-06-12</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">전문가 미백</h2>
-              <p class="clinical-case-note">치료 후 사진에는 색상 비교표가 포함되어 있습니다. 조명과 촬영 배율에 차이가 있습니다.</p>
+              <span class="case-details">치료: 전문가 미백<br />색조: A3.5 → A2</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-09">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-08-19">2026-08-19</time></div>
-                <a href="assets/before-after/case-09-before.jpg" target="_blank" rel="noopener" aria-label="상악 4개 레진 라미네이트 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-09-before.jpg" width="1665" height="754" alt="상악 4개 레진 라미네이트 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-09-11">2026-09-11</time></div>
-                <a href="assets/before-after/case-09-after.jpg" target="_blank" rel="noopener" aria-label="상악 4개 레진 라미네이트 · 치료 후 · 원본 크기로 보기">
+          <figure class="case-card case-card-compare" id="case-09">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 1463 / 787"
+                 aria-label="상악 앞니 4개 레진 라미네이트 치료 전후 비교">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-09-after.jpg" width="1463" height="787" alt="상악 4개 레진 라미네이트 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-09-before.jpg" width="1665" height="754" alt="상악 4개 레진 라미네이트 · 치료 전" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-08-19">2026-08-19</time></span>
+              <button class="compare-zoom" type="button" aria-label="상악 앞니 4개 레진 라미네이트 비교 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-09-11">2026-09-11</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">상악 4개 레진 라미네이트</h2>
-              <p class="clinical-case-note">시술 23일 후 경과 사진입니다. 이후 라미네이트 1개의 재부착 기록이 있습니다.</p>
+              <span class="case-details">재료: 레진<br />치료: 상악 앞니 4개 라미네이트<br />경과: 23일 후 · 이후 1개 재부착</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-10">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-12-01">2026-12-01</time></div>
-                <a href="assets/before-after/case-10-before.jpg" target="_blank" rel="noopener" aria-label="라미네이트 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-10-before.jpg" width="2240" height="1120" alt="라미네이트 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-12-07">2026-12-07</time></div>
-                <a href="assets/before-after/case-10-after.jpg" target="_blank" rel="noopener" aria-label="라미네이트 · 치료 후 · 원본 크기로 보기">
+          <figure class="case-card case-card-compare" id="case-10">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2 / 1"
+                 aria-label="라미네이트와 스케일링 치료 전후 비교">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-10-after.jpg" width="704" height="352" alt="라미네이트 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-10-before.jpg" width="2240" height="1120" alt="라미네이트 · 치료 전" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-12-01">2026-12-01</time></span>
+              <button class="compare-zoom" type="button" aria-label="라미네이트와 스케일링 비교 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-12-07">2026-12-07</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">라미네이트</h2>
-              <p class="clinical-case-note">라미네이트 부착 4일 뒤에 촬영했습니다. 치료 기간 중 스케일링도 받았습니다.</p>
+              <span class="case-details">치료: 라미네이트와 스케일링<br />경과: 부착 4일 후</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-11">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 전</span><time datetime="2026-12-11">2026-12-11</time></div>
-                <a href="assets/before-after/case-11-before.jpg" target="_blank" rel="noopener" aria-label="라미네이트와 크라운 · 치료 전 · 원본 크기로 보기">
-                  <img src="assets/before-after/case-11-before.jpg" width="1632" height="816" alt="라미네이트와 크라운 · 치료 전" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>치료 후</span><time datetime="2026-12-12">2026-12-12</time></div>
-                <a href="assets/before-after/case-11-after.jpg" target="_blank" rel="noopener" aria-label="라미네이트와 크라운 · 치료 후 · 원본 크기로 보기">
+          <figure class="case-card case-card-compare" id="case-11">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2 / 1"
+                 aria-label="라미네이트와 크라운 치료 전후 비교">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-11-after.jpg" width="3488" height="1744" alt="라미네이트와 크라운 · 치료 후" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-11-before.jpg" width="1632" height="816" alt="라미네이트와 크라운 · 치료 전" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-12-11">2026-12-11</time></span>
+              <button class="compare-zoom" type="button" aria-label="라미네이트와 크라운 비교 확대"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-12-12">2026-12-12</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">라미네이트와 크라운</h2>
-              <p class="clinical-case-note">교정장치 제거와 미백을 함께 진행했습니다. 두 번째 사진은 라미네이트와 크라운을 부착한 날 촬영했습니다.</p>
+              <span class="case-details">치료: 라미네이트와 크라운<br />함께 받은 치료: 미백과 교정장치 제거</span>
             </figcaption>
           </figure>
         </section>
-        <p class="clinical-photo-notice">색상과 형태를 보정하지 않은 실제 진료 사진입니다. 조명·각도·촬영 배율에는 차이가 있으며 결과는 개인마다 다릅니다. 사진을 누르면 원본 크기로 볼 수 있습니다.</p>
+        <p class="clinical-photo-notice">색상과 형태를 보정하지 않은 실제 진료 사진입니다. 조명·각도·촬영 배율에는 차이가 있으며 결과는 개인마다 다릅니다.</p>
         <div class="bottom-cta">
           <a class="btn sticky-appointment" href="/reservation/?lang=ko">예약하기</a>
         </div>
@@ -952,7 +913,7 @@
           compare.setAttribute("aria-valuemax", "100");
 
           const shouldLockLandscape = () => window.matchMedia("(max-width: 820px)").matches || (window.matchMedia("(pointer: coarse)").matches && window.innerWidth < 1200);
-          const shouldUseMobileZoom = () => !card?.classList.contains("compare-view") && shouldLockLandscape();
+          const shouldUseMobileZoom = () => !card?.classList.contains("compare-view") && shouldLockLandscape() && window.innerHeight > window.innerWidth;
 
           const unlockOrientation = () => {
             try { screen.orientation?.unlock?.(); } catch {}
@@ -1032,12 +993,11 @@
           });
 
           compare.addEventListener("keydown", (event) => {
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            const current = Number(compare.getAttribute("aria-valuenow"));
+            const positions = { ArrowLeft: current - 3, ArrowRight: current + 3, Home: 0, End: 100 };
+            if (!Object.hasOwn(positions, event.key)) return;
             event.preventDefault();
-            const currentInset = Number((overlayImage.style.clipPath.match(/inset\(0\s+([0-9.]+)%/) || [])[1]);
-            const current = Number.isFinite(currentInset) ? 100 - currentInset : 50;
-            const next = event.key === "ArrowLeft" ? current - 3 : current + 3;
-            applyPercent(next);
+            applyPercent(positions[event.key]);
           });
 
           zoomButton?.addEventListener("click", async () => {

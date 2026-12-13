@@ -480,25 +480,26 @@
       :is(.case-card-compare, .compare-view).is-zooming:fullscreen .before-after-compare,
       :is(.case-card-compare, .compare-view).is-zooming.compare-zoom-fallback .before-after-compare {
         flex: 0 0 auto;
-        width: min(86vw, 860px);
+        width: min(96vw, 1720px, calc((100dvh - 104px) * var(--view-ratio, 2)));
+        margin-top: 64px;
         max-width: none;
         max-height: none;
-        transform: scale(2);
+        transform: none;
         transform-origin: center;
       }
 
       :is(.case-card-compare, .compare-view).is-zooming.compare-zoom-fallback.compare-mobile-zoom .before-after-compare {
-        width: min(76dvh, 860px);
-        margin-top: calc(24dvh + 72px);
-        transform: rotate(90deg) scale(1.18);
+        width: min(94dvh, calc((100vw - 84px) * var(--view-ratio, 2)));
+        margin-top: 0;
+        transform: translateX(32px) rotate(90deg);
       }
 
       :is(.case-card-compare, .compare-view).compare-zoom-fallback.compare-mobile-zoom {
-        justify-content: flex-start;
+        justify-content: center;
         height: 100dvh;
         overflow-x: hidden;
         overflow-y: auto;
-        padding: 72px 18px 36px;
+        padding: 0;
       }
 
       :is(.case-card-compare, .compare-view).is-zooming:fullscreen .compare-label-row,
@@ -557,7 +558,7 @@
       }
 
       .case-caption::before {
-        content: "CASE 0" counter(case);
+        content: "CASE " counter(case, decimal-leading-zero);
         display: block;
         grid-column: 1 / -1;
         margin-bottom: 7px;
@@ -681,7 +682,7 @@
       }
     </style>
   <link rel="stylesheet" href="/assets/site-refinement.css?v=20261001">
-  <link rel="stylesheet" href="/assets/clinical-case-pairs.css?v=20261113">
+  <link rel="stylesheet" href="/assets/clinical-case-pairs.css?v=20261213">
 </head>
   <body>
     <div class="page">
@@ -703,9 +704,9 @@
           <h1 class="page-title" id="page-title">Designed to look naturally yours.</h1>
           <p class="page-description">Every treatment is shaped around facial balance and the character of each smile.</p>
         </section>
-        <p class="clinical-case-jump"><a href="#case-05">Explore more treatment cases <span aria-hidden="true">↓</span></a></p>
+        <p class="clinical-case-jump"><a href="#case-08">Explore more treatment cases <span aria-hidden="true">↓</span></a></p>
         <section class="case-grid" aria-label="Before and after">
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-01">
             <div
               class="before-after-compare"
               tabindex="0"
@@ -726,12 +727,12 @@
                 <span class="compare-handle">↔</span>
               </div>
             </div>
-            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="Zoom comparison 200%"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
+            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="Enlarge comparison"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
             <figcaption class="case-caption">
               <span class="case-details">Material: Composite<br />Shade: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-02">
             <div class="case-view-grid">
               <section class="compare-view" style="--view-aspect: 706 / 495; --view-ratio: 1.4262626263; --view-offset: 0%">
                 <h2 class="compare-view-title">Front</h2>
@@ -753,10 +754,10 @@
               </section>
             </div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Porcelain(Rosetta)<br />Shade: A1</span>
+              <span class="case-details">Material: Porcelain (Rosetta)<br />Shade: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-03">
             <div
               class="before-after-compare"
               tabindex="0"
@@ -777,12 +778,12 @@
                 <span class="compare-handle">↔</span>
               </div>
             </div>
-            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="Zoom comparison 200%"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
+            <div class="compare-label-row"><span>BEFORE</span><button class="compare-zoom" type="button" aria-label="Enlarge comparison"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button><span>AFTER</span></div>
             <figcaption class="case-caption">
-              <span class="case-details">Material: Porcelain(Emax)<br />Shade: A1</span>
+              <span class="case-details">Material: Porcelain (Emax)<br />Shade: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare">
+          <figure class="case-card case-card-compare" id="case-04">
             <div class="case-view-grid">
               <section class="compare-view" style="--view-aspect: 8 / 5; --view-ratio: 1.6; --view-offset: 0%">
                 <h2 class="compare-view-title">Front</h2>
@@ -807,128 +808,88 @@
               <span class="case-details">Material: Composite<br />Shade: A1</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-05">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-08-28">2026-08-28</time></div>
-                <a href="assets/before-after/case-05-before.jpg" target="_blank" rel="noopener" aria-label="Upper eight veneers · Before · Open full-size photo">
-                  <img src="assets/before-after/case-05-before.jpg" width="1580" height="776" alt="Upper eight veneers · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-08-29">2026-08-29</time></div>
-                <a href="assets/before-after/case-05-after.jpg" target="_blank" rel="noopener" aria-label="Upper eight veneers · After · Open full-size photo">
-                  <img src="assets/before-after/case-05-after.jpg" width="1519" height="768" alt="Upper eight veneers · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
-            </div>
-            <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Upper eight veneers</h2>
-              <p class="clinical-case-note">Lower teeth were also whitened during treatment.</p>
-            </figcaption>
-          </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-06">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-08-10">2026-08-10</time></div>
-                <a href="assets/before-after/case-06-before.jpg" target="_blank" rel="noopener" aria-label="Upper six veneers · Before · Open full-size photo">
-                  <img src="assets/before-after/case-06-before.jpg" width="1613" height="907" alt="Upper six veneers · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-08-12">2026-08-12</time></div>
-                <a href="assets/before-after/case-06-after.jpg" target="_blank" rel="noopener" aria-label="Upper six veneers · After · Open full-size photo">
-                  <img src="assets/before-after/case-06-after.jpg" width="1604" height="792" alt="Upper six veneers · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
-            </div>
-            <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Upper six veneers</h2>
-              <p class="clinical-case-note">Lower teeth were also whitened during treatment.</p>
-            </figcaption>
-          </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-08" style="counter-set: case 8">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-06-12">2026-06-12</time></div>
-                <a href="assets/before-after/case-08-before.jpg" target="_blank" rel="noopener" aria-label="Professional whitening · Before · Open full-size photo">
-                  <img src="assets/before-after/case-08-before.jpg" width="1942" height="793" alt="Professional whitening · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-06-12">2026-06-12</time></div>
-                <a href="assets/before-after/case-08-after.jpg" target="_blank" rel="noopener" aria-label="Professional whitening · After · Open full-size photo">
+          <figure class="case-card case-card-compare" id="case-08">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2240 / 1486"
+                 aria-label="Professional whitening before and after">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-08-after.jpg" width="2240" height="1486" alt="Professional whitening · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-08-before.jpg" width="1942" height="793" alt="Professional whitening · Before" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-06-12">2026-06-12</time></span>
+              <button class="compare-zoom" type="button" aria-label="Enlarge comparison: Professional whitening"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-06-12">2026-06-12</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Professional whitening</h2>
-              <p class="clinical-case-note">The after photograph includes a shade guide. Lighting and magnification differ.</p>
+              <span class="case-details">Treatment: Professional whitening<br />Shade: A3.5 → A2</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-09">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-08-19">2026-08-19</time></div>
-                <a href="assets/before-after/case-09-before.jpg" target="_blank" rel="noopener" aria-label="Upper four resin veneers · Before · Open full-size photo">
-                  <img src="assets/before-after/case-09-before.jpg" width="1665" height="754" alt="Upper four resin veneers · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-09-11">2026-09-11</time></div>
-                <a href="assets/before-after/case-09-after.jpg" target="_blank" rel="noopener" aria-label="Upper four resin veneers · After · Open full-size photo">
+          <figure class="case-card case-card-compare" id="case-09">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 1463 / 787"
+                 aria-label="Four upper composite veneers before and after">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-09-after.jpg" width="1463" height="787" alt="Upper four resin veneers · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-09-before.jpg" width="1665" height="754" alt="Upper four resin veneers · Before" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-08-19">2026-08-19</time></span>
+              <button class="compare-zoom" type="button" aria-label="Enlarge comparison: Four upper composite veneers"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-09-11">2026-09-11</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Upper four resin veneers</h2>
-              <p class="clinical-case-note">Follow-up at 23 days. One veneer was subsequently reattached.</p>
+              <span class="case-details">Material: Composite<br />Treatment: Four upper veneers<br />Follow-up: 23 days · One veneer later reattached</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-10">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-12-01">2026-12-01</time></div>
-                <a href="assets/before-after/case-10-before.jpg" target="_blank" rel="noopener" aria-label="Veneers · Before · Open full-size photo">
-                  <img src="assets/before-after/case-10-before.jpg" width="2240" height="1120" alt="Veneers · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-12-07">2026-12-07</time></div>
-                <a href="assets/before-after/case-10-after.jpg" target="_blank" rel="noopener" aria-label="Veneers · After · Open full-size photo">
+          <figure class="case-card case-card-compare" id="case-10">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2 / 1"
+                 aria-label="Veneers and scaling before and after">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-10-after.jpg" width="704" height="352" alt="Veneers · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-10-before.jpg" width="2240" height="1120" alt="Veneers · Before" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-12-01">2026-12-01</time></span>
+              <button class="compare-zoom" type="button" aria-label="Enlarge comparison: Veneers and scaling"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-12-07">2026-12-07</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Veneers</h2>
-              <p class="clinical-case-note">The second photo was taken four days after the veneers were placed. Treatment also included scaling.</p>
+              <span class="case-details">Treatment: Veneers and scaling<br />Follow-up: 4 days after placement</span>
             </figcaption>
           </figure>
-          <figure class="case-card case-card-compare clinical-case" id="case-11">
-            <div class="clinical-photo-pair">
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>Before</span><time datetime="2026-12-11">2026-12-11</time></div>
-                <a href="assets/before-after/case-11-before.jpg" target="_blank" rel="noopener" aria-label="Veneers and a crown · Before · Open full-size photo">
-                  <img src="assets/before-after/case-11-before.jpg" width="1632" height="816" alt="Veneers and a crown · Before" loading="lazy" decoding="async" />
-                </a>
-              </div>
-              <div class="clinical-photo">
-                <div class="clinical-photo-label"><span>After</span><time datetime="2026-12-12">2026-12-12</time></div>
-                <a href="assets/before-after/case-11-after.jpg" target="_blank" rel="noopener" aria-label="Veneers and a crown · After · Open full-size photo">
+          <figure class="case-card case-card-compare" id="case-11">
+            <div class="before-after-compare" tabindex="0" data-start="50" style="--view-aspect: 2 / 1"
+                 aria-label="Veneers and a crown before and after">
+                <div class="compare-image compare-base-image compare-panel-photo">
                   <img src="assets/before-after/case-11-after.jpg" width="3488" height="1744" alt="Veneers and a crown · After" loading="lazy" decoding="async" />
-                </a>
-              </div>
+                </div>
+                <div class="compare-image compare-overlay-image compare-panel-photo">
+                  <img src="assets/before-after/case-11-before.jpg" width="1632" height="816" alt="Veneers and a crown · Before" loading="lazy" decoding="async" />
+                </div>
+              <div class="compare-divider" aria-hidden="true"><span class="compare-handle">↔</span></div>
+            </div>
+            <div class="compare-label-row">
+              <span>BEFORE<time datetime="2026-12-11">2026-12-11</time></span>
+              <button class="compare-zoom" type="button" aria-label="Enlarge comparison: Veneers and a crown"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></button>
+              <span>AFTER<time datetime="2026-12-12">2026-12-12</time></span>
             </div>
             <figcaption class="case-caption">
-              <h2 class="clinical-case-title">Veneers and a crown</h2>
-              <p class="clinical-case-note">Treatment also included orthodontic appliance removal and whitening. The second photo was taken on the day the veneers and crown were placed.</p>
+              <span class="case-details">Treatment: Veneers and a crown<br />Also included: Whitening and orthodontic appliance removal</span>
             </figcaption>
           </figure>
         </section>
-        <p class="clinical-photo-notice">Original clinical photographs, shown without color or shape retouching. Lighting, angles and magnification may differ. Individual results vary. Select a photo to view it at full size.</p>
+        <p class="clinical-photo-notice">Original clinical photographs, shown without color or shape retouching. Lighting, angles and magnification may differ. Individual results vary.</p>
         <div class="bottom-cta">
           <a class="btn sticky-appointment" href="/reservation/index.html">Book your appointment</a>
         </div>
@@ -961,7 +922,7 @@
           compare.setAttribute("aria-valuemax", "100");
 
           const shouldLockLandscape = () => window.matchMedia("(max-width: 820px)").matches || (window.matchMedia("(pointer: coarse)").matches && window.innerWidth < 1200);
-          const shouldUseMobileZoom = () => !card?.classList.contains("compare-view") && shouldLockLandscape();
+          const shouldUseMobileZoom = () => !card?.classList.contains("compare-view") && shouldLockLandscape() && window.innerHeight > window.innerWidth;
 
           const unlockOrientation = () => {
             try { screen.orientation?.unlock?.(); } catch {}
@@ -984,6 +945,13 @@
             closeZoomFallback();
           });
 
+          const applyPercent = (percent) => {
+            const clamped = Math.min(100, Math.max(0, percent));
+            overlayImage.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
+            divider.style.left = `${clamped}%`;
+            compare.setAttribute("aria-valuenow", String(Math.round(clamped)));
+          };
+
           const setSplit = (event) => {
             const rect = compare.getBoundingClientRect();
             const useVerticalSplit = card?.classList.contains("compare-mobile-zoom");
@@ -991,16 +959,12 @@
             if (!size) return;
             const position = useVerticalSplit ? getClientY(event) - rect.top : getClientX(event) - rect.left;
             const ratio = position / size;
-            const clamped = Math.min(1, Math.max(0, ratio));
-            const percent = clamped * 100;
-            overlayImage.style.clipPath = `inset(0 ${100 - percent}% 0 0)`;
-            divider.style.left = `${percent}%`;
+            applyPercent(Math.min(1, Math.max(0, ratio)) * 100);
           };
 
           const initial = Number(compare.dataset.start);
           const startPercent = Number.isFinite(initial) ? Math.min(100, Math.max(0, initial)) : 50;
-          overlayImage.style.clipPath = `inset(0 ${100 - startPercent}% 0 0)`;
-          divider.style.left = `${startPercent}%`;
+          applyPercent(startPercent);
 
           compare.addEventListener("mousedown", (event) => {
             isDragging = true;
@@ -1038,15 +1002,11 @@
           });
 
           compare.addEventListener("keydown", (event) => {
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            const current = Number(compare.getAttribute("aria-valuenow"));
+            const positions = { ArrowLeft: current - 3, ArrowRight: current + 3, Home: 0, End: 100 };
+            if (!Object.hasOwn(positions, event.key)) return;
             event.preventDefault();
-            const currentInset = Number((overlayImage.style.clipPath.match(/inset\(0\s+([0-9.]+)%/) || [])[1]);
-            const current = Number.isFinite(currentInset) ? 100 - currentInset : 50;
-            const next = event.key === "ArrowLeft" ? current - 3 : current + 3;
-            const clamped = Math.min(100, Math.max(0, next));
-            overlayImage.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
-            divider.style.left = `${clamped}%`;
-            compare.setAttribute("aria-valuenow", String(Math.round(clamped)));
+            applyPercent(positions[event.key]);
           });
 
           zoomButton?.addEventListener("click", async () => {
