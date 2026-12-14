@@ -52,3 +52,32 @@ test('English price guide is directly indexable with consistent canonical and di
     assert.match(fs.readFileSync(new URL(page, root), 'utf8'), /href="\/price-guide.html"/);
   }
 });
+
+test('English whitening examples and veneer fees are visible and match the linked guides', () => {
+  const read = path => fs.readFileSync(new URL(path, root), 'utf8');
+  const whitening = read('teeth-whitening-seoul.html');
+  const veneers = read('lofi-lab-en.html');
+  const summary = html.slice(html.indexOf('<main>'), html.indexOf('<section id="prices">'));
+  for (const anchor of ['price-inclusions', 'veneer-prices']) {
+    assert.ok(summary.includes('href="#' + anchor + '"'));
+    assert.ok(html.includes('<details id="' + anchor + '" open>'));
+  }
+  const cycle = catalog.itemListElement.find(o => o.itemOffered.identifier === 'whitening').priceSpecification.price;
+  for (const page of [html.slice(html.indexOf('<main>')), whitening]) {
+    for (const n of [1, 2, 3, 4]) assert.ok(page.includes('₩' + (cycle * n).toLocaleString('en-US')));
+    assert.ok(page.includes('per 15-minute cycle'));
+    assert.ok(page.includes('waive the 10% VAT for whitening'));
+  }
+  for (const range of ['₩200,000–₩450,000 per tooth', '₩400,000–₩700,000 per tooth']) {
+    assert.ok(summary.includes(range));
+    assert.ok(veneers.includes(range));
+  }
+  for (const page of [html.slice(html.indexOf('<main>')), veneers]) {
+    assert.match(page, /Rosetta[^<]*₩300,000 per tooth/);
+    assert.ok(page.includes('visiting from abroad'));
+  }
+  assert.ok(whitening.includes('href="/price-guide.html#price-inclusions"'));
+  assert.ok(veneers.includes('href="/price-guide.html#veneer-prices"'));
+  const date = graph.find(item => item['@type'] === 'WebPage').dateModified;
+  assert.ok(read('sitemap.xml').includes('price-guide.html</loc><lastmod>' + date + '</lastmod>'));
+});

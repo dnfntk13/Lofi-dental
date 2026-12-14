@@ -3,3 +3,9 @@
 .price-faq{margin-top:40px}.price-header nav{flex-wrap:wrap;align-items:center}.price-button{color:white}.insurance-label{line-height:1.6}@media(max-width:400px){th,td{padding-inline:6px}.price-header nav{gap:10px}}
 
 .root-canal-fee{margin-top:16px;padding:18px 24px;background:#fff;border:1px solid var(--line);border-radius:14px}.root-canal-fee h3{margin:0;font-size:17px}.root-canal-fee h3 span{display:inline-block}.root-canal-fee p{margin:6px 0 0;color:var(--muted);font-size:14px}
+.price-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px 36px}
+.price-summary section{display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:18px}
+.price-summary h2{font-size:21px;line-height:1.3;margin:0}
+.price-summary p{font-size:16px;line-height:1.55;margin:8px 0;color:var(--ink)}
+.price-summary strong{display:inline-block}
+.price-summary a{align-self:flex-start;margin-top:auto;padding:8px 0;font-size:15px;line-height:1.45;color:var(--purple)}
