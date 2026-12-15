@@ -21,10 +21,15 @@
       <div><h1>Instagram CRM</h1><p>@lofi_esthetic_dentistry</p></div>
       <button id="refresh" type="button">새로고침</button>
     </div>
+    <div class="modes" role="group" aria-label="대화 조회 방식">
+      <button id="local" aria-pressed="true">받은 메시지</button>
+      <button id="history" aria-pressed="false">이전 대화 조회</button>
+      <button id="connect" hidden>병원 계정 연결</button>
+    </div>
     <div id="status" role="status">수신 설정을 확인하고 있습니다.</div>
     <div id="inbox">
       <section class="left" aria-label="받은 대화">
-        <div class="bar"><h2 tabindex="-1" id="listTitle">받은 대화</h2><span>최근 수신순</span></div>
+        <div class="bar"><h2 tabindex="-1" id="listTitle">받은 대화</h2><span id="order">최근 수신순</span></div>
         <div class="scroll"><div id="threads"></div>
           <button id="more" hidden>대화 더 보기</button>
         </div>
@@ -32,7 +37,7 @@
       <section class="right" aria-label="메시지 상세">
         <div class="bar">
           <button id="back">← 목록</button><h2 tabindex="-1" id="person">대화 상세</h2>
-          <span>수신 전용 · 한국 시간</span>
+          <span id="zone">수신 전용 · 한국 시간</span>
         </div>
         <div class="scroll" id="detail">
           <button id="older" hidden>이전 메시지 보기</button>
@@ -40,7 +45,7 @@
         </div>
       </section>
     </div>
-    <footer>연결 이후 수신한 메시지만 표시합니다. 대화 번호는 이 화면에서 상대를 구분하는 용도입니다. 환자 정보나 예약에 자동으로 연결되지 않습니다.</footer>
+    <footer id="explain">연결 이후 수신한 메시지만 표시합니다. 대화 번호는 이 화면에서 상대를 구분하는 용도입니다. 환자 정보나 예약에 자동으로 연결되지 않습니다.</footer>
   </main>
 </body>
 </html>

@@ -1,0 +1,108 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {clinicHistory} from '../lib/clinic-instagram-history.mjs';
+import {createClinicInstagram} from '../lib/clinic-instagram.mjs';
+const root='https://lofiesthetic.com/api/admin/instagram-crm';
+const origin=new URL(root).origin;
+const account='111',handle='lofi_esthetic_dentistry',app='1140170092183593';
+const party={id:'222',username:'sample'},clinic={id:account,username:handle};
+const updated_time='2026-12-15T05:00:00+0000';
+const conv={id:'ig/thread',updated_time,participants:{data:[clinic,party]}};
+const page={next:'https://example.invalid/never-follow?access_token=mock',cursors:{after:'internalcursor'}};
+const msg={id:'mid',created_time:updated_time,from:party,to:{data:[clinic]},message:'example text'};
+const scopes=['instagram_basic','instagram_manage_messages','public_profile'];
+function fixture(options={}){
+  const calls=[],writes=[];
+  let clock=Date.now(),record;
+  const collection=()=>({findOne:async()=>record,updateOne:async(filter,op)=>{writes.push(op);record=op.$set;}});
+  const fetchMeta=async(url,opts)=>{
+    const u=new URL(url);
+    calls.push([u,opts]);
+    const path=u.pathname.slice('/v27.0'.length);
+    const responses={
+      '/oauth/access_token':{access_token:'private-token-fixture'},
+      '/debug_token':{data:{is_valid:true,scopes,app_id:app,...options.grant}},
+      '/me':{client_business_id:options.business||'333'},
+      '/me/assigned_instagram_accounts':{data:options.accounts||[clinic]},
+      '/111/conversations':options.list||{data:[conv,conv,{...conv,id:'another',participants:{data:[party]}}],paging:page},
+      '/ig%2Fthread/messages':{data:[msg,{...msg,id:'out',from:clinic,to:{data:[party]}},{...msg,id:'foreign',from:{id:'444'}},{...msg,id:'wrong',to:{data:[party]}}],paging:page},
+      '/111/subscribed_apps':{data:[{app_id:app,subscribed_fields:['messages']}]}
+    };
+    return Response.json(responses[path]||{error:{code:100}});
+  };
+  const handler=clinicHistory({account,handle,secret:'testing-only',verifyToken:'test-salt',collection,config:'4444',fetchMeta,
+    businessHash:createHash('sha256').update('clinic-business:333').digest('hex'),now:()=>clock});
+  async function request(path,headers={},method='GET'){
+    let result;
+    const res={setHeader(h,v){this.cookie=v},writeHead(status,h){result={status,location:h.Location}},end(){}};
+    await handler({method,headers},res,new URL(root+path),(status,body)=>{result={status,body,cookie:res.cookie};return true});
+    return result;
+  }
+  async function start(){
+    const res=await request('/oauth/start',{origin,'x-clinic-login':'start'},'POST');
+    const login=new URL(res.body.url);
+    assert.equal(login.origin,'https://www.facebook.com');
+    assert.equal(login.searchParams.get('redirect_uri'),root+'/oauth/callback');
+    assert.equal(login.searchParams.get('config_id'),'4444');
+    assert.match(res.cookie,/HttpOnly; Secure; SameSite=Lax/);
+    return {cb:'/oauth/callback?code=example&state='+login.searchParams.get('state'),cookie:res.cookie.split(';')[0]};
+  }
+  async function login(){
+    const {cb,cookie}=await start();
+    return (await request(cb,{cookie})).location.split('#history=')[1];
+  }
+  return {request,start,login,writes,calls,tick:n=>{clock+=n}};
+}
+
+test('anonymous users cannot query, connect, check subscriptions or complete a login',async()=>{
+  const h=createClinicInstagram({env:{}});
+  for(const p of ['/oauth/start','/oauth/callback','/history','/subscription']){
+    await h({method:p.endsWith('start')?'POST':'GET'},{writeHead(s,headers){assert.equal(s,401);assert.match(headers['Cache-Control'],/no-store/)},end(){}},new URL(root+p),false);
+  }
+});
+test('state is time-limited, browser-bound, one-use and cannot be started cross-origin',async()=>{
+  const f=fixture();
+  assert.equal((await f.request('/oauth/start',{},'POST')).status,403);
+  assert.equal((await f.request('/history')).body.error,'login_required');
+  const {cb,cookie}=await f.start();
+  assert.equal((await f.request(cb)).status,400);
+  assert.equal(f.calls.length,0);
+  assert.match((await f.request(cb,{cookie})).location,/#history=connected$/);
+  assert.equal((await f.request(cb,{cookie})).status,400);
+  const b=await f.start(); f.tick(610000);
+  assert.equal((await f.request(b.cb,{cookie:b.cookie})).status,400);
+  assert.equal(f.writes.length,1);
+  assert(!JSON.stringify(f.writes).includes('private-token-fixture'));
+});
+test('only the verified clinic, app and existing scopes may connect',async()=>{
+  for(const [opts,reason] of [
+    [{grant:{app_id:'777'}},'wrong_app'],[{business:'666'},'wrong_business'],
+    [{accounts:[clinic,party]},'wrong_account'],[{accounts:[{...clinic,username:'unrelated'}]},'wrong_account'],
+    [{grant:{scopes:['instagram_basic']}},'permission_denied'],
+    [{grant:{scopes:[...scopes,'other_permission']}},'permission_denied']
+  ]){const f=fixture(opts);assert.equal(await f.login(),reason);assert.equal(f.writes.length,0)}
+});
+test('only read-only, account-bound calls, opaque paging, no content writes',async()=>{
+  const f=fixture();assert.equal(await f.login(),'connected');
+  const list=(await f.request('/history')).body;
+  assert.equal(list.items.length,1);assert.equal(list.skipped,1);assert.equal(list.items[0].username,'sample');
+  assert(!/ig\/thread|internalcursor|private-token-fixture|access_token/.test(JSON.stringify(list)));
+  const headers={'x-clinic-thread':list.items[0].thread};
+  const rows=(await f.request('/history',headers)).body;
+  assert.deepEqual(rows.items.map(m=>m.direction),['in','out']);assert.equal(rows.skipped,2);
+  assert.equal((await f.request('/history',{...headers,'x-clinic-page':list.next})).status,400);
+  assert.equal((await f.request('/history',{'x-clinic-thread':'other'})).status,400);
+  await f.request('/history',{...headers,'x-clinic-page':rows.next});
+  assert.equal(f.calls.at(-1)[0].searchParams.get('after'),'internalcursor');
+  assert.equal((await f.request('/subscription')).body.messages,true);
+  assert.equal((await f.request('/history',{},'POST')).status,405);
+  assert(f.calls.every(([url,o])=>url.origin==='https://graph.facebook.com'&&o.method==='GET'&&o.redirect==='error'));
+  assert.equal(f.writes.length,1);assert(!JSON.stringify(f.writes).includes(msg.message));
+  f.tick(1800001);assert.equal((await f.request('/history',headers)).status,400);
+});
+test('a valid empty page differs from missing permission, invalid credentials and schema failure',async()=>{
+  for(const [list,expected] of [[{data:[]},200],[{error:{code:10}},403],[{error:{code:190}},409],[{},502]]){
+    const f=fixture({list});await f.login();assert.equal((await f.request('/history')).status,expected);
+  }
+});

@@ -135,6 +135,7 @@ const clinicClient = mongoUri ? new MongoClient(mongoUri, {
 }) : null;
 const clinicInbox = createClinicInstagram({
   env: process.env, storageReady: !!clinicClient, readRaw: getRawBody,
+  connection: () => clinicClient.db(mongoDatabaseName).collection('lofiInstagramConnection'),
   store: clinicStore(async () => clinicClient.db(mongoDatabaseName).collection('lofiInstagramInbound'))
 });
 const emailDnsServers = (process.env.EMAIL_DNS_SERVERS || "8.8.8.8,1.1.1.1")

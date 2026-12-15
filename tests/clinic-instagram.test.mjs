@@ -54,3 +54,16 @@ test('unconfirmed account or missing secret is closed, including admin APIs',asy
     assert.match(res.headers['Cache-Control'],/no-store/);
   }
 });
+test('concurrent duplicate delivery is accepted only for a complete stored batch', async()=>{
+  const rows=inbound(payload(event,{...event,message:{mid:'other',text:'example'}}),account);
+  const error=Object.assign(new Error('duplicate'),{code:11000});
+  let count=2;
+  const store=clinicStore(async()=>({createIndex:async()=>true,bulkWrite:async()=>{throw error},
+    countDocuments:async filter=>{assert.equal(filter.account,account);assert.deepEqual(filter._id.$in,rows.map(r=>r._id));return count}}));
+  await store.receive(rows);
+  count=1;
+  await assert.rejects(store.receive(rows),error);
+  error.code=500;
+  count=2;
+  await assert.rejects(store.receive(rows),error);
+});

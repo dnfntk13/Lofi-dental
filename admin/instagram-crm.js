@@ -15,6 +15,25 @@ const node = (tag, value, cls) => {
   return el;
 };
 let selected = '', listPage, detailPage, generation = 0, readId = 0;
+let remote = false;
+const localExplain=byId('explain').textContent;
+const reasons={
+  login_required:'병원 계정 인증이 필요합니다. 처음 연결하거나 인증이 만료된 경우 다시 로그인하세요.',
+  permission_denied:'Meta에서 대화 조회 권한을 허용하지 않았습니다. 기존 앱 권한과 로그인 계정을 확인하세요.',
+  wrong_app:'병원 전용 앱의 인증인지 확인해 주세요.',
+  wrong_business:'병원 사업자 계정과 일치하지 않아 연결하지 않았습니다.',
+  wrong_account:'@lofi_esthetic_dentistry 한 계정만 선택해 주세요.',
+  provider_error:'Meta 대화 조회에 실패했습니다. 잠시 후 다시 시도하세요.',
+  configuration:'병원 전용 로그인 설정을 확인해 주세요.',
+  expired_link:'조회 시간이 지났습니다. 새로고침 후 대화를 다시 선택하세요.',
+  rate_limit:'Meta 조회 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
+};
+const describe=row=>row.username?'@'+row.username:label(row.key||row.thread);
+function historyNote(data){
+  notice('Meta에서 직접 조회한 대화입니다. 한국 시간 기준입니다.'+
+    (data.skipped?' 계정과 방향이 불분명한 항목은 제외했습니다.':'')+
+    (data.limited?' 다음 페이지를 확인할 수 없습니다.':''),data.skipped||data.limited?'wait':'');
+}
 function notice(message, state = '') {
   byId('status').dataset.state = state;
   byId('status').textContent = message;
@@ -35,21 +54,32 @@ function failed(err) {
     byId('more').hidden = true;
     byId('refresh').disabled = false;
     notice('관리자 로그인이 필요합니다. 페이지를 다시 열어 주세요.', 'error');
+  } else if(remote){
+    if(['login_required','permission_denied','wrong_account','wrong_business','wrong_app'].includes(err.reason)){
+      byId('connect').hidden=false;
+      clearDetail();
+      byId('threads').replaceChildren();
+      byId('more').hidden=true;
+    }
+    notice(reasons[err.reason]||reasons.provider_error,err.reason==='login_required'?'wait':'error');
   } else notice('수신 기록을 확인하지 못했습니다. 새로고침해 주세요.', 'error');
 }
 async function load(thread = '', cursor = '') {
-  const path = base + (thread ? '/' + thread : '') + (cursor ? '?before=' + encodeURIComponent(cursor) : '');
-  const r = await fetch(path, {cache:'no-store', credentials:'same-origin', signal:AbortSignal.timeout(14000)});
-  if (!r.ok) throw {status:r.status};
+  const path = remote ? base+'/history' : base + (thread ? '/' + thread : '') + (cursor ? '?before=' + encodeURIComponent(cursor) : '');
+  const headers={};
+  if(remote && thread) headers['X-Clinic-Thread']=thread;
+  if(remote && cursor) headers['X-Clinic-Page']=cursor;
+  const r = await fetch(path, {headers,cache:'no-store', credentials:'same-origin', signal:AbortSignal.timeout(16000)});
+  if (!r.ok) throw {status:r.status,reason:(await r.json().catch(()=>({}))).error};
   return r.json();
 }
-async function openThread(id, earlier = false) {
+async function openThread(id, earlier = false, name = label(id)) {
   const version = ++readId;
   selected = id;
   const pane = byId('detail'), box = byId('messages');
   if (!earlier) {
     for (const item of byId('threads').children) item.setAttribute('aria-pressed', String(item.dataset.id === id));
-    byId('person').textContent = label(id);
+    byId('person').textContent = name;
     byId('inbox').classList.add('selected');
     byId('person').focus();
     byId('older').hidden = true;
@@ -61,12 +91,20 @@ async function openThread(id, earlier = false) {
     if (version !== readId) return;
     const oldHeight = pane.scrollHeight, oldTop = pane.scrollTop;
     if (!earlier) box.replaceChildren();
+    box.querySelector('.empty')?.remove();
+    if(remote)historyNote(data);
+    const known=new Set(Array.from(box.children,x=>x.dataset.key));
     for (const row of data.items) {
+      if(row.key && known.has(row.key))continue;
       const article = document.createElement('article');
-      article.append(node('time',stamp.format(new Date(row.at))),node('p',preview(row),'bubble'));
+      if(row.key)article.dataset.key=row.key;
+      const out=row.direction==='out';
+      if(out)article.className='out';
+      const when=(remote?(out?'병원 발신 · ':'병원 수신 · '):'')+stamp.format(new Date(row.at));
+      article.append(node('time',when),node('p',preview(row)||'본문이 제공되지 않은 메시지','bubble'));
       box.prepend(article);
     }
-    if (!box.childElementCount) box.append(node('p', '수신 기록이 없습니다.', 'empty'));
+    if (!box.childElementCount) box.append(node('p',remote?'이 페이지에 표시할 메시지가 없습니다.':'수신 기록이 없습니다.', 'empty'));
     detailPage = data.next;
     byId('older').hidden = !detailPage;
     pane.scrollTop = earlier ? oldTop + pane.scrollHeight - oldHeight : pane.scrollHeight;
@@ -78,32 +116,39 @@ async function openThread(id, earlier = false) {
 }
 async function refresh(more = false) {
   const version = ++generation;
-  const resume = selected;
+  const resume = remote?'':selected;
   if (!more) {
     clearDetail();
     byId('threads').replaceChildren();
     byId('more').hidden = true;
-    notice('수신 기록을 확인하고 있습니다.');
+    byId('connect').hidden=true;
+    notice(remote?'Meta에서 이전 대화를 조회하고 있습니다.':'수신 기록을 확인하고 있습니다.');
   }
   byId('refresh').disabled = byId('more').disabled = true;
   try {
     const data = await load('', more ? listPage : '');
     if (version !== generation) return;
     const list = byId('threads');
-    if (!data.configured) notice('연결 준비 중 · 병원 전용 앱 설정이 완료되지 않았습니다.', 'wait');
+    if(remote)historyNote(data);
+    else if (!data.configured) notice('연결 준비 중 · 병원 전용 앱 설정이 완료되지 않았습니다.', 'wait');
     else if (!data.items.length && !more) notice('서버 설정 완료 · 첫 메시지 수신 전입니다. Meta 구독 상태는 별도 확인이 필요합니다.', 'wait');
     else notice('저장된 수신 기록입니다. 새 메시지를 확인하려면 새로고침하세요.');
+    list.querySelector('.empty')?.remove();
+    const known=new Set(Array.from(list.children,x=>x.dataset.key));
     for (const row of data.items) {
+      if(row.key && known.has(row.key))continue;
       const btn = node('button', '', 'row');
+      if(row.key)btn.dataset.key=row.key;
       btn.dataset.id = row.thread;
       btn.setAttribute('aria-pressed', 'false');
       const top = node('span','','rowTop');
-      top.append(node('strong', label(row.thread)), node('time', stamp.format(new Date(row.at))));
-      btn.append(top,node('span',preview(row),'preview'),node('span','받은 메시지 ' + row.total + '개','note'));
-      btn.addEventListener('click',()=>openThread(row.thread));
+      top.append(node('strong', describe(row)), node('time', stamp.format(new Date(row.at))));
+      btn.append(top);
+      if(!remote)btn.append(node('span',preview(row),'preview'),node('span','받은 메시지 ' + row.total + '개','note'));
+      btn.addEventListener('click',()=>openThread(row.thread,false,describe(row)));
       list.append(btn);
     }
-    if (!list.childElementCount) list.append(node('p','아직 받은 대화가 없습니다.','empty'));
+    if (!list.childElementCount) list.append(node('p',remote?'Meta가 이 페이지에 제공한 대화가 없습니다.':'아직 받은 대화가 없습니다.','empty'));
     listPage = data.next;
     byId('more').hidden = !listPage;
     if (!more && resume && data.items.some(x=>x.thread===resume)) openThread(resume);
@@ -119,5 +164,33 @@ byId('back').onclick = () => {
 byId('more').onclick = () => refresh(true);
 byId('older').onclick = () => openThread(selected, true);
 byId('refresh').onclick = () => refresh();
+function mode(isHistory,reason){
+  remote=isHistory;
+  byId('local').setAttribute('aria-pressed',String(!remote));
+  byId('history').setAttribute('aria-pressed',String(remote));
+  byId('listTitle').textContent=remote?'이전 대화':'받은 대화';
+  byId('order').textContent=remote?'최근 활동순':'최근 수신순';
+  byId('zone').textContent=remote?'조회 전용 · 한국 시간':'수신 전용 · 한국 시간';
+  byId('explain').textContent=remote?'Meta가 제공하는 범위만 표시합니다. 이전 대화 본문은 병원 DB에 복사하지 않으며 미답 처리나 자동 발신에 사용하지 않습니다.':localExplain;
+  if(reason && Object.hasOwn(reasons,reason)){
+    byId('connect').hidden=false;
+    notice(reasons[reason],'error');
+  } else refresh();
+}
+byId('local').onclick=()=>mode(false);
+byId('history').onclick=()=>mode(true);
+byId('connect').onclick=async()=>{
+  const version=generation;
+  byId('connect').disabled=true;
+  try{
+    const r=await fetch(base+'/oauth/start',{method:'POST',headers:{'X-Clinic-Login':'start'},cache:'no-store'});
+    const data=await r.json();
+    if(!r.ok)throw {status:r.status,reason:data.error};
+    if(version===generation && remote && data.url.startsWith('https://www.facebook.com/dialog/oauth?')) location.assign(data.url);
+  }catch(err){if(version===generation)failed(err)}
+  finally{byId('connect').disabled=false}
+};
 window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
-refresh();
+const result=location.hash.match(/^#history=([a-z_]+)$/);
+if(result)history.replaceState(null,'',location.pathname);
+mode(!!result,result?.[1]);
