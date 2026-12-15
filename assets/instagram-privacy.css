@@ -1,0 +1,21 @@
+* { box-sizing: border-box }
+html { color: #29263e; background: #faf9fd; font: 100%/1.65 system-ui, sans-serif; }
+body { margin: 0 auto; padding: 0 20px 56px; max-width: 780px; overflow-wrap: anywhere }
+header, nav, footer { display: flex; gap: 8px 20px; align-items: center; flex-wrap: wrap }
+header { justify-content: space-between; padding: 24px 0; border-bottom: 1px solid #dad7e6 }
+header img { display: block; width: 96px; height: auto }
+a { color: #564092; text-underline-offset: .2em }
+nav a, footer a { display: inline-flex; align-items: center; min-height: 44px }
+a:focus-visible { outline: 3px solid #8342ba; outline-offset: 3px }
+h1, h2, h3 { line-height: 1.25; letter-spacing: -.025em; text-wrap: balance }
+h1, h2 { font-size: clamp(1.7rem, 5vw, 2.35rem); margin: .35em 0 .6em }
+h3 { font-size: 1.18rem; margin: 1.6em 0 .4em }
+p, ul, ol { margin: .5em 0 1em }
+ul, ol { padding-inline-start: 1.4em }
+li { margin-bottom: .55em }
+li::marker { color: #624693; font-weight: 700 }
+section { padding: 2rem 0; border-bottom: 1px solid #dad7e6 }
+section:lang(ko) { word-break: keep-all }
+.meta { color: #615875; font-size: .9rem }
+.action { display: inline-block; color: white; background: #543987; border-radius: 12px; padding: 12px 18px; font-weight: 600; text-decoration: none }
+footer { padding-top: 1.25rem }
