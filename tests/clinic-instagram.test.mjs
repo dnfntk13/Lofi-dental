@@ -67,3 +67,34 @@ test('concurrent duplicate delivery is accepted only for a complete stored batch
   count=2;
   await assert.rejects(store.receive(rows),error);
 });
+test('only matching raw bytes pass, counts contain no request or secret values',async()=>{
+  const {signatureCheck}=await import('../lib/clinic-instagram.mjs');
+  const {randomBytes,createHmac}=await import('node:crypto');
+  const key=randomBytes(32);
+  const bytes=Buffer.from('{\r\n  "text": "테스트 🦷", "spacing" : 3\r\n}\r\n');
+  const sig='sha256='+createHmac('sha256',key).update(bytes).digest('hex');
+  const v=signatureCheck(key,async req=>{
+    if(req.fail)throw new Error('Payload too large');
+    return req.raw;
+  });
+  const send=(header,raw=bytes,extra={})=>v.check({headers:{'x-hub-signature-256':header,...extra},raw});
+  assert.equal(await send(undefined),null);
+  for(const bad of ['',sig.toUpperCase(),sig+', '+sig,'sha256=bad',[sig]])assert.equal(await send(bad),null);
+  assert.equal(await send(sig,Buffer.from(JSON.stringify(JSON.parse(bytes)))),null);
+  assert.equal(await send(sig,bytes.toString()),null);
+  assert.equal(await send(sig,bytes,{'content-length':String(bytes.toString().length)}),null);
+  assert.equal(await send(sig,bytes.subarray(1),{'content-encoding':'gzip'}),null);
+  assert.deepEqual(await send(sig,Buffer.concat([...bytes].map(b=>Buffer.from([b]))),{'content-length':String(bytes.length)}),bytes);
+  await assert.rejects(v.check({headers:{'x-hub-signature-256':sig},fail:true}),/Payload too large/);
+  assert.deepEqual(v.snapshot(),{missing:1,malformed:5,readFailed:1,invalidBytes:1,lengthMismatch:1,encoded:1,mismatch:2,verified:1});
+});
+test('verification counts are private to authenticated admins and read-only',async()=>{
+  const handler=createClinicInstagram({env:{}});
+  for (const [auth,method,expected] of [[false,'GET',401],[true,'POST',405],[true,'GET',200]]) {
+    const res={writeHead(s,h){this.status=s;assert.match(h['Cache-Control'],/no-store/)},end(text){this.body=JSON.parse(text)}};
+    await handler({method},res,new URL('https://example.test/api/admin/instagram-crm/signature-status'),auth);
+    assert.equal(res.status,expected);
+    if(expected===200)assert(Object.values(res.body.counts).every(n=>n===0));
+    else assert.equal(res.body.counts,undefined);
+  }
+});
