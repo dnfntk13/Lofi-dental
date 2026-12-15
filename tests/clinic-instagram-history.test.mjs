@@ -15,13 +15,14 @@ const scopes=['instagram_basic','instagram_manage_messages','public_profile'];
 function fixture(options={}){
   const calls=[],writes=[];
   let clock=Date.now(),record;
-  const collection=()=>({findOne:async()=>record,updateOne:async(filter,op)=>{writes.push(op);record=op.$set;}});
+  const collection=()=>({findOne:async()=>record,updateOne:async(filter,op)=>{if(options.dbFail)throw new Error('hidden');writes.push(op);record=op.$set;}});
   const fetchMeta=async(url,opts)=>{
     const u=new URL(url);
     calls.push([u,opts]);
     const path=u.pathname.slice('/v27.0'.length);
     const responses={
-      '/oauth/access_token':{access_token:'private-token-fixture'},
+      ['/'+app]:options.appResult||{id:app},
+      '/oauth/access_token':options.exchange||{access_token:'private-token-fixture'},
       '/debug_token':{data:{is_valid:true,scopes,app_id:app,...options.grant}},
       '/me':{client_business_id:options.business||'333'},
       '/me/assigned_instagram_accounts':{data:options.accounts||[clinic]},
@@ -29,6 +30,7 @@ function fixture(options={}){
       '/ig%2Fthread/messages':{data:[msg,{...msg,id:'out',from:clinic,to:{data:[party]}},{...msg,id:'foreign',from:{id:'444'}},{...msg,id:'wrong',to:{data:[party]}}],paging:page},
       '/111/subscribed_apps':{data:[{app_id:app,subscribed_fields:['messages']}]}
     };
+    if(options.httpFailure)return Response.json({error:{code:options.httpFailure,message:'hidden'}},{status:400});
     return Response.json(responses[path]||{error:{code:100}});
   };
   const handler=clinicHistory({account,handle,secret:'testing-only',verifyToken:'test-salt',collection,config:'4444',fetchMeta,
@@ -57,10 +59,44 @@ function fixture(options={}){
 
 test('anonymous users cannot query, connect, check subscriptions or complete a login',async()=>{
   const h=createClinicInstagram({env:{}});
-  for(const p of ['/oauth/start','/oauth/callback','/history','/subscription']){
+  for(const p of ['/oauth/app-check','/oauth/status','/oauth/start','/oauth/callback','/history','/subscription']){
     await h({method:p.endsWith('start')?'POST':'GET'},{writeHead(s,headers){assert.equal(s,401);assert.match(headers['Cache-Control'],/no-store/)},end(){}},new URL(root+p),false);
   }
 });
+test('app check uses only the fixed app, emits an enum and never creates a clinic connection',async()=>{
+  const path='/oauth/app-check',headers={origin,'x-clinic-login':'check'};
+  for(const [opts,outcome] of [
+    [{},'verified'],[{appResult:{id:'444'}},'inconclusive'],[{httpFailure:190},'rejected'],
+    [{httpFailure:4},'inconclusive'],[{httpFailure:10},'inconclusive']
+  ]){
+    const f=fixture(opts);
+    assert.equal((await f.request(path)).status,405);
+    assert.equal((await f.request(path,{},'POST')).status,403);
+    assert.equal((await f.request(path,{...headers,origin:'https://example.invalid'},'POST')).status,403);
+    assert.deepEqual((await f.request(path,headers,'POST')).body,{appAuth:outcome});
+    assert.equal((await f.request(path,headers,'POST')).status,429);
+    assert.equal(f.calls.length,1);
+    const [[url,request]]=f.calls;
+    assert.equal(url.href,'https://graph.facebook.com/v27.0/'+app+'?fields=id');
+    assert.equal(request.redirect,'error');
+    assert.equal(request.headers.Authorization,'Bearer '+app+'|testing-only');
+    assert.equal(f.writes.length,0);
+    assert.equal((await f.request('/oauth/status')).body.lastLogin,null);
+  }
+});
+test('login diagnostics only report a validated attempt and its failure stage',async()=>{
+  for(const [opts,stage] of [
+    [{exchange:{error:{code:100,message:'hidden'}}},'exchange'],[{grant:{is_valid:false}},'grant'],
+    [{grant:{scopes:[]}},'permissions'],[{business:'444'},'business'],[{accounts:[]},'account'],
+    [{dbFail:true},'storage'],[{},'connected']
+  ]){
+    const f=fixture(opts);
+    const result=await f.login();
+    assert.deepEqual((await f.request('/oauth/status')).body,{lastLogin:{stage,result}});
+    assert.equal(f.writes.length,stage==='connected'?1:0);
+  }
+});
+
 test('state is time-limited, browser-bound, one-use and cannot be started cross-origin',async()=>{
   const f=fixture();
   assert.equal((await f.request('/oauth/start',{},'POST')).status,403);
