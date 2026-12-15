@@ -22,6 +22,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { MongoClient } from "mongodb";
+import { clinicStore, createClinicInstagram } from './lib/clinic-instagram.mjs';
 import nodemailer from "nodemailer";
 import Imap from "imap";
 import { parseConversationEmail, pendingMailboxUids } from "./lib/imap-conversation-parser.mjs";
@@ -129,6 +130,13 @@ const openaiApiKey = process.env.OPENAI_API_KEY || "";
 const openaiModel = process.env.OPENAI_MODEL || "gpt-4o-mini";
 const adminAiModel = getAdminAiModel();
 const adminAiUsage = createAdminAiUsage({ uri: mongoUri, database: mongoDatabaseName });
+const clinicClient = mongoUri ? new MongoClient(mongoUri, {
+  connectTimeoutMS: 6000, serverSelectionTimeoutMS: 6000, maxPoolSize: 4
+}) : null;
+const clinicInbox = createClinicInstagram({
+  env: process.env, storageReady: !!clinicClient, readRaw: getRawBody,
+  store: clinicStore(async () => clinicClient.db(mongoDatabaseName).collection('lofiInstagramInbound'))
+});
 const emailDnsServers = (process.env.EMAIL_DNS_SERVERS || "8.8.8.8,1.1.1.1")
   .split(",")
   .map((server) => server.trim())
@@ -205,6 +213,9 @@ function resolvePath(urlPath) {
 
   if (["/admin/instagram-settings", "/admin/instagram-settings/"].includes(pathname)) {
     return "/admin/instagram-settings.html";
+  }
+  if (["/admin/instagram-crm", "/admin/instagram-crm/"].includes(pathname)) {
+    return "/admin/instagram-crm.html";
   }
 
   if (["/admin/traffic", "/admin/traffic/", "/admin/insights", "/admin/insights/"].includes(pathname)) {
@@ -2926,7 +2937,7 @@ function getRawBody(request) {
 }
 
 function isValidMetaSignature(rawBody, signatureHeader) {
-  if (!instagramClientSecret) return true;
+  if (!instagramClientSecret) return false;
   const signature = String(signatureHeader || "").trim();
   if (!signature.startsWith("sha256=")) return false;
   const expected = createHmac("sha256", instagramClientSecret).update(rawBody).digest("hex");
@@ -3900,6 +3911,7 @@ createServer(async (request, response) => {
   const basicAuthorized = isAuthorized(request);
   const sessionAuthorized = hasAdminSession(request);
   const adminAuthorized = basicAuthorized || sessionAuthorized;
+  if (await clinicInbox(request, response, requestUrl, adminAuthorized)) return;
   let setCookieHeader;
 
   if (pathname === "/api/time" && request.method === "GET") {
@@ -6463,6 +6475,10 @@ createServer(async (request, response) => {
 
     response.writeHead(200, {
       "Content-Type": contentType,
+      ...(publicPath.startsWith('admin/instagram-crm.') ? {
+        'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
+      } : {}),
       ...(extension === '.html' ? { "Cache-Control": "private, no-store", "Vary": "Cookie, Authorization" } : {}),
       ...(extension === ".mp4" ? { "Accept-Ranges": "bytes", "Content-Length": String(file.length) } : {}),
       ...(setCookieHeader ? { "Set-Cookie": setCookieHeader } : {}),

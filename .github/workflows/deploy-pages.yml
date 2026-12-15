@@ -39,7 +39,12 @@ jobs:
             case "$dir" in
               .git/|.github/|.vscode/|.data/|node_modules/|_site/) continue ;;
             esac
-            cp -r "$dir" _site/
+            if [ "$dir" = "admin/" ]; then
+              mkdir -p _site/admin
+              find admin -maxdepth 1 -type f ! -name 'instagram-crm.*' -exec cp {} _site/admin/ \;
+            else
+              cp -r "$dir" _site/
+            fi
           done
           ls -la _site/
 

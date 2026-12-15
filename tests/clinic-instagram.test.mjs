@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inbound, clinicStore, createClinicInstagram } from '../lib/clinic-instagram.mjs';
+
+const account = '1111';
+const event = { sender: { id:'2222' }, recipient: { id:account }, timestamp: 1800000000000,
+  message: { mid:'msg1', text:'Hello!', attachments:[{ type:'audio', payload:{ url:'discard-me' } }] } };
+function payload(...events) { return {object:'instagram', entry:[{id:account,messaging:events}]}; }
+
+test('account, recipient, sender, event type and message ID are required', () => {
+  for (const change of [{sender:{id:account}},{recipient:{id:'2222'}},{message:null},{timestamp:'unknown'},
+      ...['is_echo','is_self','is_deleted'].map(key=>({message:{...event.message,[key]:true}})),{message:{text:'no mid'}}]) {
+    assert.deepEqual(inbound(payload({...event,...change}),account),[]);
+  }
+  assert.deepEqual(inbound(payload(event),'2222'),[]);
+  assert.deepEqual(inbound({...payload(event),object:'page'},account),[]);
+  assert.deepEqual(inbound({object:'instagram',entry:[null,{}]},account),[]);
+});
+test('media is metadata only, opaque thread and account-scoped stable id',()=>{
+  const [a,b]=inbound(payload(event,{...event,message:{...event.message,mid:'msg2',text:''}}),account);
+  assert.equal(a.thread,b.thread);
+  assert.notEqual(a._id,b._id);
+  assert.deepEqual(b.types,['audio']);
+  assert.equal(a.body,'Hello!');
+  assert(!JSON.stringify(a).includes('discard-me'));
+  assert.equal(a._id,inbound(payload(event),account)[0]._id);
+  assert.equal(a.sender,undefined);
+});
+test('retry and batch duplicates are insert-only',async()=>{
+  const seen=new Map();
+  const store=clinicStore(async()=>({createIndex:async()=>true,bulkWrite:async ops=>{
+    assert.equal(ops.length,1);
+    const {filter,update,upsert}=ops[0].updateOne;
+    assert(upsert);
+    assert.deepEqual(Object.keys(update),['$setOnInsert']);
+    assert.equal(filter.account,account);
+    if(!seen.has(filter._id))seen.set(filter._id,update.$setOnInsert);
+  }}));
+  await store.receive(inbound(payload(event,event),account));
+  await store.receive(inbound(payload({...event,message:{...event.message,text:'changed'}}),account));
+  assert.equal(seen.size,1);
+  assert.equal([...seen.values()][0].body,'Hello!');
+});
+test('unconfirmed account or missing secret is closed, including admin APIs',async()=>{
+  const handler=createClinicInstagram({env:{LOFI_IG_ACCOUNT_ID:account,LOFI_IG_USERNAME:'other'},storageReady:true});
+  for(const [route,method,auth,expected] of [
+    ['/api/admin/instagram-crm','GET',false,401],['/api/admin/instagram-crm','POST',true,405],
+    ['/api/admin/instagram-crm','GET',true,503],['/api/instagram/crm/webhook','POST',false,503],
+    ['/api/instagram/crm/webhook','GET',false,403]
+  ]){
+    const res={writeHead(status,headers){this.status=status;this.headers=headers},end(){}};
+    await handler({method},res,new URL('https://example.test'+route),auth);
+    assert.equal(res.status,expected);
+    assert.match(res.headers['Cache-Control'],/no-store/);
+  }
+});
