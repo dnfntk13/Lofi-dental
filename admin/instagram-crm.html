@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="robots" content="noindex,nofollow">
   <title>Instagram CRM · 로우파이 치과</title>
   <link rel="stylesheet" href="/admin/instagram-crm.css">
@@ -19,19 +19,23 @@
   <main>
     <div class="intro">
       <div><h1>Instagram CRM</h1><p>@lofi_esthetic_dentistry</p></div>
-      <button id="refresh" type="button">새로고침</button>
-    </div>
-    <div class="modes" role="group" aria-label="대화 조회 방식">
-      <button id="local" aria-pressed="true">받은 메시지</button>
-      <button id="history" aria-pressed="false">이전 대화 조회</button>
-      <button id="connect" hidden>병원 계정 연결</button>
-      <button type="button" id="check" aria-controls="comparison">수신 저장 확인</button>
+      <div class="actions">
+        <button id="connect" hidden>병원 계정 연결</button>
+        <button type="button" id="check" aria-controls="comparison">수신 저장 확인</button>
+        <button id="refresh" type="button">새로고침</button>
+      </div>
     </div>
     <div id="comparison" role="status" hidden></div>
     <div id="status" role="status">수신 설정을 확인하고 있습니다.</div>
     <div id="inbox">
-      <section class="left" aria-label="받은 대화">
-        <div class="bar"><h2 tabindex="-1" id="listTitle">받은 대화</h2><span id="order">최근 수신순</span></div>
+      <section class="left" aria-label="대화 목록">
+        <div class="bar"><h2 tabindex="-1" id="listTitle">대화</h2><span id="order">최근 활동순</span></div>
+        <input type="search" id="search" placeholder="아이디 또는 미리보기 검색" autocomplete="off" aria-label="불러온 대화에서 아이디 또는 미리보기 검색">
+        <div class="modes" role="group" aria-label="대화 필터">
+          <button data-filter="all" aria-pressed="true">전체</button>
+          <button data-filter="unread" aria-pressed="false">안 읽음</button>
+          <button data-filter="unanswered" aria-pressed="false">미답</button>
+        </div>
         <div class="scroll"><div id="threads"></div>
           <button id="more" hidden>대화 더 보기</button>
         </div>
@@ -39,15 +43,23 @@
       <section class="right" aria-label="메시지 상세">
         <div class="bar">
           <button id="back">← 목록</button><h2 tabindex="-1" id="person">대화 상세</h2>
-          <span id="zone">수신 전용 · 한국 시간</span>
+          <a id="native" target="_blank" rel="noopener noreferrer" hidden>Instagram 열기 ↗</a>
         </div>
         <div class="scroll" id="detail">
           <button id="older" hidden>이전 메시지 보기</button>
           <div id="messages"><p class="empty">목록에서 대화를 선택하세요.</p></div>
         </div>
+        <div id="compose" hidden>
+          <div id="replyStatus" role="status"></div>
+          <div class="composeLine">
+            <textarea id="draft" rows="1" maxlength="1000" aria-label="답장" placeholder="답장 쓰기" autocomplete="off"></textarea>
+            <button id="send" disabled>보내기</button>
+          </div>
+          <div class="composeLine"><small id="hint">Enter 전송 · Shift+Enter 줄바꿈</small><button id="copyDraft">초안 복사</button></div>
+        </div>
       </section>
     </div>
-    <footer id="explain">연결 이후 수신한 메시지만 표시합니다. 대화 번호는 이 화면에서 상대를 구분하는 용도입니다. 환자 정보나 예약에 자동으로 연결되지 않습니다.</footer>
+    <footer>한국 시간 · 읽음은 병원 CRM에서만 기록합니다. 마지막으로 받은 메시지에 답장하지 않은 대화는 미답으로 표시합니다.</footer>
   </main>
 </body>
 </html>

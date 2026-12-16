@@ -5,18 +5,12 @@ const stamp = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
 });
-const types = {image:'사진', video:'동영상', audio:'음성', file:'파일', reel:'릴스', share:'공유', story_mention:'스토리 언급'};
-const label = key => '대화 ' + key.slice(0, 8).toUpperCase();
-const preview = row => [row.body, ...row.types.map(t => '[' + (types[t] || '첨부') + ']')].filter(Boolean).join('\n');
 const node = (tag, value, cls) => {
   const el = document.createElement(tag);
   el.textContent = value;
   if (cls) el.className = cls;
   return el;
 };
-let selected = '', listPage, detailPage, generation = 0, readId = 0;
-let remote = false;
-const localExplain=byId('explain').textContent;
 const reasons={
   login_required:'병원 계정 인증이 필요합니다. 처음 연결하거나 인증이 만료된 경우 다시 로그인하세요.',
   permission_denied:'Meta에서 대화 조회 권한을 허용하지 않았습니다. 기존 앱 권한과 로그인 계정을 확인하세요.',
@@ -28,163 +22,357 @@ const reasons={
   expired_link:'조회 시간이 지났습니다. 새로고침 후 대화를 다시 선택하세요.',
   rate_limit:'Meta 조회 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
 };
-const describe=row=>row.username?'@'+row.username:label(row.key||row.thread);
-function historyNote(data){
-  notice('Meta에서 직접 조회한 대화입니다. 한국 시간 기준입니다.'+
-    (data.skipped?' 계정과 방향이 불분명한 항목은 제외했습니다.':'')+
-    (data.limited?' 다음 페이지를 확인할 수 없습니다.':''),data.skipped||data.limited?'wait':'');
-}
-function notice(message, state = '') {
-  byId('status').dataset.state = state;
-  byId('status').textContent = message;
-}
-function clearDetail() {
-  selected = '';
-  readId++;
-  byId('inbox').classList.remove('selected');
-  byId('person').textContent = '대화 상세';
-  byId('messages').replaceChildren(node('p', '목록에서 대화를 선택하세요.', 'empty'));
-  byId('older').hidden = true;
-}
-function failed(err) {
-  if (err.status === 401) {
-    generation++;
-    clearDetail();
-    byId('threads').replaceChildren();
-    byId('more').hidden = true;
-    byId('refresh').disabled = false;
-    notice('관리자 로그인이 필요합니다. 페이지를 다시 열어 주세요.', 'error');
-  } else if(remote){
-    if(['login_required','permission_denied','wrong_account','wrong_business','wrong_app'].includes(err.reason)){
-      byId('connect').hidden=false;
-      clearDetail();
-      byId('threads').replaceChildren();
-      byId('more').hidden=true;
-    }
-    notice(reasons[err.reason]||reasons.provider_error,err.reason==='login_required'?'wait':'error');
-  } else notice('수신 기록을 확인하지 못했습니다. 새로고침해 주세요.', 'error');
-}
-async function load(thread = '', cursor = '') {
-  const path = remote ? base+'/history' : base + (thread ? '/' + thread : '') + (cursor ? '?before=' + encodeURIComponent(cursor) : '');
+
+const el=byId;
+const statusText={...reasons,blocked:'연락 거부 대화입니다.',unknown:'전송 결과 미확인 · 원앱 확인 전 재전송할 수 없습니다.',
+  changed:'대화가 바뀌었습니다. 새로고침 후 확인하세요.',unverified:'수신 정보 미확인 · 원앱에서 확인하세요.',
+  expired:'답장 가능 시간(24시간)이 지났습니다. 초안을 복사해 원앱에서 확인하세요.',
+  reserved:'중복 또는 처리 중인 답장입니다. 원앱을 확인하세요.',duplicate:'이미 보낸 내용입니다.',
+  rejected:'Meta에서 전송을 거절했습니다. 원앱에서 확인하세요.',unauthorized:'관리자 로그인이 필요합니다.'};
+const state=new Map(), drafts=new Map(), busy=new Set(), removed=new Map(), notices=new Map();
+let peer='',page='',localPage='',filter='all',serial=0,reading='',loading=false,detail=null,messages=new Map();
+const name=t=>t.username?'@'+t.username:'대화 '+t.peer.slice(0,6).toUpperCase();
+const text=m=>m.unsent?'보내기 취소됨':m.unverified?'원문 미확인':m.body||'본문이 제공되지 않은 메시지';
+const when=m=>stamp.format(new Date(m.at));
+const current=()=>state.get(peer);
+const gone=m=>removed.has(m.peer+'/'+m.direction+'/'+m.key);
+const nativeLink=t=>t.username?'https://ig.me/m/'+encodeURIComponent(t.username):'https://www.instagram.com/direct/inbox/';
+function notice(message,kind=''){el('status').textContent=message;el('status').dataset.state=kind}
+function warn(error){return statusText[error.reason]||'조회에 실패했습니다. 다시 확인해 주세요.'}
+function requestHeaders(thread,cursor){
   const headers={};
-  if(remote && thread) headers['X-Clinic-Thread']=thread;
-  if(remote && cursor) headers['X-Clinic-Page']=cursor;
-  const r = await fetch(path, {headers,cache:'no-store', credentials:'same-origin', signal:AbortSignal.timeout(16000)});
-  if (!r.ok) throw {status:r.status,reason:(await r.json().catch(()=>({}))).error};
-  return r.json();
+  if(thread)headers['X-Clinic-Thread']=thread;
+  if(cursor)headers['X-Clinic-Page']=cursor;
+  return headers;
 }
-async function openThread(id, earlier = false, name = label(id)) {
-  const version = ++readId;
-  selected = id;
-  const pane = byId('detail'), box = byId('messages');
-  if (!earlier) {
-    for (const item of byId('threads').children) item.setAttribute('aria-pressed', String(item.dataset.id === id));
-    byId('person').textContent = name;
-    byId('inbox').classList.add('selected');
-    byId('person').focus();
-    byId('older').hidden = true;
-    box.replaceChildren(node('p','메시지를 불러오는 중입니다.', 'empty'));
+async function api(path,headers={},payload){
+  const options={headers,cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(25000)};
+  if(payload){
+    options.method='POST';headers['Content-Type']='application/json';headers['X-Clinic-Action']='manual';
+    options.body=JSON.stringify(payload);
   }
-  byId('older').disabled = true;
-  try {
-    const data = await load(id, earlier ? detailPage : '');
-    if (version !== readId) return;
-    const oldHeight = pane.scrollHeight, oldTop = pane.scrollTop;
-    if (!earlier) box.replaceChildren();
-    box.querySelector('.empty')?.remove();
-    if(remote)historyNote(data);
-    const known=new Set(Array.from(box.children,x=>x.dataset.key));
-    for (const row of data.items) {
-      if(row.key && known.has(row.key))continue;
-      const article = document.createElement('article');
-      if(row.key)article.dataset.key=row.key;
-      const out=row.direction==='out';
-      if(out)article.className='out';
-      const when=(remote?(out?'병원 발신 · ':'병원 수신 · '):'')+stamp.format(new Date(row.at));
-      article.append(node('time',when),node('p',preview(row)||'본문이 제공되지 않은 메시지','bubble'));
-      box.prepend(article);
-    }
-    if (!box.childElementCount) box.append(node('p',remote?'이 페이지에 표시할 메시지가 없습니다.':'수신 기록이 없습니다.', 'empty'));
-    detailPage = data.next;
-    byId('older').hidden = !detailPage;
-    pane.scrollTop = earlier ? oldTop + pane.scrollHeight - oldHeight : pane.scrollHeight;
-  } catch (err) {
-    if (version !== readId) return;
-    if (!earlier) box.replaceChildren();
-    failed(err);
-  } finally { if (version === readId) byId('older').disabled = false; }
+  const r=await fetch(base+path,options);
+  if(r.status===401){
+    ++serial;peer='';state.clear();drafts.clear();messages.clear();detail=null;
+    el('threads').replaceChildren();el('messages').replaceChildren();el('draft').value='';
+    el('compose').hidden=el('native').hidden=true;el('person').textContent='대화 상세';
+    notice(statusText.unauthorized,'error');
+  }
+  const data=await r.json();
+  if(!r.ok)throw {reason:data.error};
+  return data;
 }
-async function refresh(more = false) {
-  const version = ++generation;
-  const resume = remote?'':selected;
-  if (!more) {
-    clearDetail();
-    byId('threads').replaceChildren();
-    byId('more').hidden = true;
-    byId('connect').hidden=true;
-    notice(remote?'Meta에서 이전 대화를 조회하고 있습니다.':'수신 기록을 확인하고 있습니다.');
+function renderList(){
+  const list=el('threads'),q=el('search').value.trim().toLowerCase();
+  const rows=[...state.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  const prior=document.activeElement?.closest('.row')?.dataset.peer;
+  list.replaceChildren();
+  for(const t of rows){
+    const m=t.preview;
+    if(filter!=='all'&&!t[filter])continue;
+    const snippet=m?(m.direction==='out'?'나 · ':'')+text(m):'원문 미확인';
+    if(q&&!(name(t)+' '+snippet).toLowerCase().includes(q))continue;
+    const row=node('button','','row');
+    row.dataset.peer=t.peer;row.setAttribute('aria-pressed',String(t.peer===peer));
+    const avatar=node('span',(t.username||'IG').slice(0,2).toUpperCase(),'avatar');
+    const copy=node('span','','copy'),top=node('span','','rowTop');
+    top.append(node('strong',name(t)),node('time',when(t)));
+    copy.append(top,node('span',snippet,'preview'));
+    if(t.unread)copy.append(node('span','안 읽음','dot'));
+    if(t.unanswered)copy.append(node('span','미답','badge'));
+    if(drafts.has(t.peer))copy.append(node('span','초안','badge'));
+    row.append(avatar,copy);
+    row.onclick=()=>select(t.peer);list.append(row);
+    if(t.peer===prior)row.focus({preventScroll:true});
   }
-  byId('refresh').disabled = byId('more').disabled = true;
-  try {
-    const data = await load('', more ? listPage : '');
-    if (version !== generation) return;
-    const list = byId('threads');
-    if(remote)historyNote(data);
-    else if (!data.configured) notice('연결 준비 중 · 병원 전용 앱 설정이 완료되지 않았습니다.', 'wait');
-    else if (!data.items.length && !more) notice('저장된 수신 메시지가 없습니다. 최신 활동과 병원 발신은 ‘이전 대화 조회’에서 확인하세요.');
-    else notice('저장된 수신 기록입니다. 새 메시지를 확인하려면 새로고침하세요.');
-    list.querySelector('.empty')?.remove();
-    const known=new Set(Array.from(list.children,x=>x.dataset.key));
-    for (const row of data.items) {
-      if(row.key && known.has(row.key))continue;
-      const btn = node('button', '', 'row');
-      if(row.key)btn.dataset.key=row.key;
-      btn.dataset.id = row.thread;
-      btn.setAttribute('aria-pressed', 'false');
-      const top = node('span','','rowTop');
-      top.append(node('strong', describe(row)), node('time', stamp.format(new Date(row.at))));
-      btn.append(top);
-      if(!remote)btn.append(node('span',preview(row),'preview'),node('span','받은 메시지 ' + row.total + '개','note'));
-      btn.addEventListener('click',()=>openThread(row.thread,false,describe(row)));
-      list.append(btn);
-    }
-    if (!list.childElementCount) {
-      const empty=node('div',remote?'Meta가 이 페이지에 제공한 대화가 없습니다.':'최근 대화를 찾으시나요?', 'empty');
-      if(!remote){
-        const go=node('button','Instagram 최근 활동 보기 →');
-        go.onclick=()=>{byId('history').focus();mode(true)};
-        empty.append(go);
+  if(!list.children.length)list.append(node('p',q?'불러온 대화에 검색 결과가 없습니다.':'표시할 대화가 없습니다.','empty'));
+  el('more').hidden=!(page||localPage);
+}
+function mergeLocal(row){
+  const id=row.thread;
+  const t=state.get(id)||{peer:id,at:row.at};
+  const m={key:row.key,peer:id,direction:'in',at:row.at,unsent:row.unsent,unverified:true};
+  m.unsent ||= gone(m);
+  t.local=m;
+  if(!t.thread||Date.parse(row.at)>Date.parse(t.at)+999){
+    t.at=row.at;t.preview=m;t.unread=t.unanswered=false;
+  }
+  state.set(id,t);
+}
+function mergeRemote(t){
+  const old=state.get(t.peer);
+  if(t.preview){
+    t.preview.peer=t.peer;
+    if(gone(t.preview)){t.preview.unsent=true;t.preview.body='';t.unread=t.unanswered=false}
+  }
+  state.set(t.peer,t);
+  if(old?.local)mergeLocal({...old.local,thread:t.peer});
+}
+async function refresh(more=false){
+  if(loading)return;
+  loading=true;el('more').disabled=el('refresh').disabled=true;
+  const [remote,local]=await Promise.allSettled([
+    more&&!page?null:api('/inbox',requestHeaders('',more?page:'')),
+    more&&!localPage?null:api(more?'?before='+encodeURIComponent(localPage):'')
+  ]);
+  try{
+    if(!more){
+      if(remote.reason)for(const t of state.values()){
+        if(t.preview&&!t.preview.unsent){t.preview.body='';t.preview.unverified=true}
       }
-      list.append(empty);
     }
-    listPage = data.next;
-    byId('more').hidden = !listPage;
-    if (!more && resume && data.items.some(x=>x.thread===resume)) openThread(resume);
-  } catch (err) { if (version === generation) failed(err); }
-  finally { if (version === generation) byId('refresh').disabled = byId('more').disabled = false; }
+    if(remote.value){
+      const data=remote.value;
+      el('connect').hidden=true;
+      if(more||!page||!data.next||state.size<=data.items.length)page=data.next;
+      data.items.forEach(mergeRemote);
+      notice(data.limited||data.skipped?'일부 대화는 확인할 수 없습니다.':!data.previews?'대화를 열어 내용을 확인하세요.':
+        '이전 대화와 새 수신을 함께 표시합니다. 검색은 불러온 목록 기준입니다.');
+    }else if(remote.reason){
+      notice(warn(remote.reason),'error');
+      el('connect').hidden=remote.reason.reason!=='login_required';
+    }
+    if(local.value){
+      if(more||!localPage||!local.value.next)localPage=local.value.next;
+      local.value.items.forEach(mergeLocal);
+    }
+    if(local.reason)notice('저장된 수신 기록은 확인하지 못했습니다.','wait');
+    renderList();
+    if(!more&&peer&&!busy.has(peer))await openDetail(false,true);
+  }finally{loading=false;el('more').disabled=el('refresh').disabled=false}
 }
-byId('back').onclick = () => {
-  const current = document.querySelector('.row[aria-pressed="true"]');
-  clearDetail();
-  current?.setAttribute('aria-pressed','false');
-  (current || byId('listTitle')).focus();
+function select(id){
+  peer=id;detail=null;messages.clear();notices.delete(id);
+  el('inbox').classList.add('selected');el('person').textContent=name(current());
+  el('person').focus({preventScroll:true});
+  el('native').hidden=false;el('native').href=nativeLink(current());
+  el('compose').hidden=false;el('draft').value=drafts.get(id)||'';
+  el('messages').replaceChildren(node('p','대화 확인 중…','empty'));el('older').hidden=true;
+  renderList();compose();openDetail();
+}
+function compose(){
+  if(!peer)return;
+  const draft=el('draft');
+  const reason=detail?.until&&Date.now()>=detail.until&&!detail.reason?'expired':detail?.reason;
+  const wait=busy.has(peer);
+  draft.readOnly=wait;
+  el('send').disabled=!!(wait||!detail||reason||!draft.value.trim());
+  el('copyDraft').disabled=!draft.value.trim();
+  el('replyStatus').textContent=wait?'전송 결과를 확인하고 있습니다.':notices.get(peer)||statusText[reason]||
+    (detail?'답장 가능 · '+stamp.format(detail.until)+'까지':'원문 확인 전에는 전송할 수 없습니다.');
+}
+async function copy(value){
+  const id=peer;
+  try{await navigator.clipboard.writeText(value);notices.set(id,'복사했습니다.')}
+  catch{notices.set(id,'복사할 수 없습니다. 직접 선택해 복사하세요.')}
+  compose();
+}
+function menu(article,m){
+  const toggle=node('button','⋯','dots');
+  toggle.setAttribute('aria-label','보낸 메시지 작업');
+  const panel=node('div','','menu');panel.hidden=true;
+  function show(open){
+    document.querySelectorAll('.menu:not([hidden])').forEach(p=>{p.hidden=true;p.previousElementSibling.setAttribute('aria-expanded','false')});
+    panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if(open)panel.scrollIntoView({block:'nearest'});
+  }
+  toggle.setAttribute('aria-expanded','false');
+  toggle.onclick=()=>show(panel.hidden);
+  const copyButton=node('button','복사'),again=node('button','다시 조회');
+  copyButton.onclick=()=>{show(false);if(!gone(m)&&m.body)copy(m.body)};
+  again.onclick=()=>{show(false);openDetail(false,true)};
+  for(const title of ['원앱에서 수정 ↗','원앱에서 보내기 취소 ↗']){
+    const link=node('a',title);link.href=nativeLink(current());link.target='_blank';link.rel='noopener noreferrer';
+    panel.append(link);
+  }
+  panel.append(copyButton,again);
+  article.append(toggle,panel);
+  let timer;
+  article.onpointerdown=e=>{if(e.pointerType==='touch'&&e.target.classList.contains('bubble'))timer=setTimeout(()=>show(true),500)};
+  article.onpointerup=article.onpointercancel=article.onpointerleave=article.onpointermove=()=>clearTimeout(timer);
+  article.oncontextmenu=e=>{e.preventDefault();show(true)};
+  article.onkeydown=e=>{if(e.key==='Escape'){show(false);toggle.focus()}};
+}
+function renderMessages(scroll=false,older=false){
+  const pane=el('detail'),box=el('messages'),h=pane.scrollHeight,y=pane.scrollTop;
+  const bottom=h-y-pane.clientHeight<60;
+  box.replaceChildren();
+  for(const m of [...messages.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))){
+    const article=node('article','',m.direction==='out'?'out':'');
+    article.dataset.key=m.key;
+    if(m.unsent||m.unverified)article.classList.add('missing');
+    article.append(node('time',(m.direction==='out'?'병원 발신 · ':'병원 수신 · ')+(m.removedOnly?'취소 확인 ':'')+when(m)),node('p',text(m),'bubble'));
+    if(m.direction==='out'&&m.body&&!m.unsent&&!m.unverified)menu(article,m);
+    box.append(article);
+  }
+  if(!box.childElementCount)box.append(node('p','표시할 메시지가 없습니다.','empty'));
+  el('older').hidden=!detail?.next;
+  if(older)pane.scrollTop=y+pane.scrollHeight-h;
+  else if(scroll||bottom)pane.scrollTop=pane.scrollHeight;
+  else pane.scrollTop=y;
+  requestAnimationFrame(readVisible);
+}
+async function openDetail(older=false,keep=false){
+  const t=current();if(!t)return;
+  const id=++serial;
+  const pages=detail?.pages||1;
+  if(older&&!detail?.next)return;
+  el('older').disabled=true;
+  if(!older){detail=null;compose()}
+  try{
+    if(!t.thread)throw {reason:'unverified'};
+    const data=await api('/inbox',requestHeaders(t.thread,older?detail?.next:''));
+    if(id!==serial)return;
+    const old=messages;
+    if(!older){
+      data.pages=1;
+      while(data.pages<pages&&data.next){
+        const extra=await api('/inbox',requestHeaders(t.thread,data.next));
+        if(id!==serial)return;
+        data.items.push(...extra.items);
+        data.next=extra.next;
+        data.limited ||= extra.limited||extra.skipped;
+        data.pages++;
+      }
+      messages=new Map();
+      for(const m of old.values()){
+        if(m.unsent||!data.items.some(x=>x.key===m.key)){
+          messages.set(m.key,{...m,body:'',unverified:!m.unsent});
+        }
+      }
+      if(t.local&&!data.items.some(x=>x.key===t.local.key)&&!data.next)messages.set(t.local.key,t.local);
+      detail=data;notices.delete(peer);
+      if(data.skipped||data.limited)notices.set(peer,'일부 메시지의 원문을 확인하지 못했습니다.');
+      Object.assign(t,{unread:data.unread,unanswered:data.unanswered});
+    }else {detail.next=data.next;detail.pages++}
+    for(const m of data.items){
+      if(gone(m)||messages.get(m.key)?.unsent){m.unsent=true;m.body=''}
+      messages.set(m.key,m);
+    }
+    if(!older){
+      t.preview=data.items[0]||t.local;
+      if(t.preview)t.at=t.preview.at;
+    }
+    for(const r of data.removed||[]){
+      removed.set(r.peer+'/'+r.direction+'/'+r.key,r);
+      if(!messages.has(r.key))messages.set(r.key,{...r,at:r.removedAt,removedOnly:true,unsent:true});
+    }
+    renderMessages(!keep&&!older,older);
+    renderList();
+  }catch(error){
+    if(id!==serial)return;
+    if(!older){
+      for(const m of messages.values()){m.body='';m.unverified=!m.unsent}
+      if(t.local)messages.set(t.local.key,t.local);
+      if(t.preview){t.preview.body='';t.preview.unverified=!t.preview.unsent}
+      renderList();
+      renderMessages();
+    }
+    notices.set(peer,warn(error));
+  }finally{if(id===serial){el('older').disabled=false;compose()}}
+}
+function view(){return {latest:detail.latest,inbound:detail.inbound,version:detail.version}}
+async function readVisible(){
+  const t=current();
+  if(!t||!t.unread||!detail?.inbound||!detail.latest||reading||document.hidden||!document.hasFocus())return;
+  const m=messages.get(detail.inbound);
+  if(!m||m.unsent||m.unverified)return;
+  const item=el('messages').querySelector('[data-key="'+m.key+'"] .bubble');
+  if(!item)return;
+  const rect=item.getBoundingClientRect(),pane=el('detail').getBoundingClientRect();
+  const top=window.visualViewport?.offsetTop||0;
+  const bottom=top+(window.visualViewport?.height||innerHeight);
+  if(rect.height<1||rect.bottom>Math.min(bottom,pane.bottom)+1||rect.bottom<=Math.max(top,pane.top)+8)return;
+  reading=m.key;
+  try{
+    await api('/inbox/read',requestHeaders(t.thread),view());
+    if(peer===t.peer&&detail?.inbound===m.key){current().unread=false;renderList()}
+  }catch{if(peer===t.peer){notices.set(peer,'CRM 읽음 상태를 확인하지 못했습니다.');compose()}}
+  finally{reading=''}
+}
+async function send(){
+  const t=current(),body=el('draft').value.trim();
+  if(!t||busy.has(peer)||el('send').disabled||!detail||!body)return;
+  const id=peer,payload={...view(),body};
+  busy.add(id);compose();
+  try{
+    const data=await api('/inbox/send',requestHeaders(t.thread),payload);
+    if(!data.sent)throw {reason:'unknown'};
+    drafts.delete(id);
+    if(peer===id){
+      el('draft').value='';await openDetail(false,true);
+      if(peer===id){
+        notices.set(id,messages.has(data.key)?'전송 완료':'Meta 전송 접수 · 대화 반영 확인 중');
+        el('detail').scrollTop=el('detail').scrollHeight;
+      }
+    }
+  }catch(e){
+    notices.set(id,warn({reason:e.reason||'unknown'}));
+    if(peer===id)detail=null;
+  }finally{
+    busy.delete(id);compose();renderList();
+    if(peer===id&&!el('draft').readOnly)el('draft').focus({preventScroll:true});
+  }
+}
+async function syncRemoved(){
+  if(document.hidden||!state.size)return;
+  const peers=[...state.keys()];
+  if(peer)peers.unshift(peer);
+  for(let i=0;i<peers.length;i+=90){
+    const chunk=peers.slice(i,i+90);
+    try{
+      const data=await api('/inbox/removed',{'X-Clinic-Peers':chunk.join(',')});
+      let changed=false,redraw=false;
+      for(const r of data.items){
+        const signature=r.peer+'/'+r.direction+'/'+r.key;
+        if(removed.has(signature))continue;
+        removed.set(signature,r);
+        const t=state.get(r.peer);
+        if(!t)continue;
+        for(const m of [t.preview,t.local,peer===r.peer?messages.get(r.key):null]){
+          if(!m||!gone(m))continue;
+          m.unsent=true;m.body='';changed=true;
+          if(peer===r.peer)redraw=true;
+        }
+        if(t.preview?.unsent)t.unread=t.unanswered=false;
+      }
+      if(changed)renderList();
+      if(redraw){detail=null;renderMessages();compose();await openDetail(false,true)}
+    }catch{notice('취소 상태 확인이 지연되고 있습니다. 새로고침해 주세요.','wait');break}
+  }
+}
+el('draft').oninput=()=>{
+  if(el('draft').value)drafts.set(peer,el('draft').value);else drafts.delete(peer);
+  notices.delete(peer);compose();
 };
-byId('more').onclick = () => refresh(true);
-byId('older').onclick = () => openThread(selected, true);
-byId('refresh').onclick = () => refresh();
-function mode(isHistory,reason){
-  remote=isHistory;
-  byId('local').setAttribute('aria-pressed',String(!remote));
-  byId('history').setAttribute('aria-pressed',String(remote));
-  byId('listTitle').textContent=remote?'Instagram 대화':'받은 대화';
-  byId('order').textContent=remote?'최근 활동순':'최근 수신순';
-  byId('zone').textContent=remote?'조회 전용 · 한국 시간':'수신 전용 · 한국 시간';
-  byId('explain').textContent=remote?'Meta가 제공하는 범위만 표시합니다. 이전 대화 본문은 병원 DB에 복사하지 않으며 미답 처리나 자동 발신에 사용하지 않습니다.':localExplain;
-  if(reason && Object.hasOwn(reasons,reason)){
-    byId('connect').hidden=false;
-    notice(reasons[reason],'error');
-  } else refresh();
-}
+el('draft').onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}
+};
+el('send').onclick=send;
+el('copyDraft').onclick=()=>copy(el('draft').value);
+el('search').oninput=renderList;
+for(const button of document.querySelectorAll('[data-filter]'))button.onclick=()=>{
+  filter=button.dataset.filter;
+  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  renderList();
+};
+el('back').onclick=()=>{
+  const previous=peer;
+  peer='';++serial;detail=null;messages.clear();el('messages').replaceChildren();
+  el('draft').value='';el('compose').hidden=true;el('inbox').classList.remove('selected');renderList();
+  (el('threads').querySelector('[data-peer="'+previous+'"]')||el('search')).focus();
+};
+el('more').onclick=()=>refresh(true);
+el('older').onclick=()=>openDetail(true);
+el('refresh').onclick=()=>refresh();
+el('detail').addEventListener('scroll',readVisible);
+window.addEventListener('scroll',readVisible);
+window.visualViewport?.addEventListener('resize',readVisible);
+window.addEventListener('focus',()=>{syncRemoved();readVisible()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncRemoved();refresh()}});
+setInterval(()=>{if(peer)compose();syncRemoved()},8000);
+setInterval(()=>{if(!document.hidden&&!loading&&!document.querySelector('.menu:not([hidden])'))refresh()},60000);
+
 const comparison=byId('comparison');
 const check=byId('check');
 check.onclick=async()=>{
@@ -218,20 +406,18 @@ check.onclick=async()=>{
     comparison.textContent='저장 여부를 확인하지 못했습니다. '+reason;
   } finally {check.disabled=false}
 };
-byId('local').onclick=()=>mode(false);
-byId('history').onclick=()=>mode(true);
 byId('connect').onclick=async()=>{
-  const version=generation;
+  const version=serial;
   byId('connect').disabled=true;
   try{
     const r=await fetch(base+'/oauth/start',{method:'POST',headers:{'X-Clinic-Login':'start'},cache:'no-store'});
     const data=await r.json();
     if(!r.ok)throw {status:r.status,reason:data.error};
-    if(version===generation && remote && data.url.startsWith('https://www.facebook.com/dialog/oauth?')) location.assign(data.url);
-  }catch(err){if(version===generation)failed(err)}
+    if(version===serial && data.url.startsWith('https://www.facebook.com/dialog/oauth?')) location.assign(data.url);
+  }catch(err){if(version===serial)notice(warn(err))}
   finally{byId('connect').disabled=false}
 };
 window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
 const result=location.hash.match(/^#history=([a-z_]+)$/);
 if(result)history.replaceState(null,'',location.pathname);
-mode(!!result,result?.[1]);
+refresh();
