@@ -22,6 +22,7 @@ function fixture(opts={}){
   const db={
     revision:async()=>hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
     mask:async()=>{},forget:async()=>{},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt}])),
+    signedSince:async()=>opts.signed||[],
     original:async()=>opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],body:opts.text??question}],
     consume:async()=>{if(used)return false;used=true;return true},
     reserve:async(a,p,time,fp,at,first)=>{assert(first);if(pending||receipt)return null;pending=true;
@@ -95,6 +96,16 @@ test('gaps, empty content and unsupported formats do not result in false replies
   assert(e.needsOriginal&&!e.text&&!e.templateId);
   const m=fixture({recent:[{peer:'missing',lastSigned:new Date(start-500)}]});
   assert((await m.call('changes')).data.gaps.includes('signed_unconfirmed'));
+});
+test('a later reply cannot cover an uncollected signed inbound, and old preview failures stay out of the delta',async()=>{
+  const signed=[{_id:hash(account+':missing'),thread:hash(account+':'+other),at:new Date(start-9000)}];
+  const f=fixture({signed});
+  f.list.unshift(msg('reply','Already answered',true,start-5000));
+  const p=(await f.call('changes?since='+iso(start-12000))).data;
+  assert(p.partial&&!p.complete&&p.gaps.includes('signed_unconfirmed'));
+  signed[0]._id=hash(account+':a');
+  assert((await f.call('changes?since='+iso(start-12000))).data.complete);
+  assert((await fixture({missing:true}).call('changes?since='+iso(start))).data.complete);
 });
 test('only signed fresh first contact, exact profile and allowed questions may claim',async()=>{
   for(const o of [{text:'SureSmile price?'},{text:question+' More?'},{unsigned:true},{blocked:true},{noName:true}]){
