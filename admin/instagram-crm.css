@@ -41,6 +41,12 @@ footer{padding:14px 2px 24px}
 .modes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
 .modes [aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
 #connect{margin-left:auto;border-color:var(--brand);color:var(--brand)}
+#check{margin-left:auto;color:var(--brand);border-color:#c9bfe4}
+#comparison{padding:12px 16px;margin-bottom:10px;background:white;border:1px solid var(--line);border-radius:10px;font-size:14px}
+#comparison strong{display:block;color:var(--brand);margin-bottom:3px}
+#comparison small{display:block;color:var(--muted);margin-top:5px;font-size:13px}
+#comparison[data-state="wait"] strong{color:#814908}
+.empty button{display:block;margin:12px auto;color:var(--brand);border-color:#c9bfe4}
 .rowTop strong,#person{overflow-wrap:anywhere;min-width:0}
 article.out{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end}
 .out .bubble{background:#543895;color:white;border-radius:15px 4px 15px 15px}
@@ -48,6 +54,9 @@ article.out{margin-left:auto;display:flex;flex-direction:column;align-items:flex
 @media(max-width:740px){
   .modes button{font-size:13px;padding:7px 9px}
   .modes{gap:4px}
+  #check{margin-left:0;flex:1 0 auto}
+  #comparison{padding:10px 12px;font-size:13px}
+  .empty{padding:38px 16px}
   #connect{margin-left:0}
   header{padding:10px 0;gap:8px}
   header img{width:72px}

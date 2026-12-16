@@ -131,7 +131,7 @@ async function refresh(more = false) {
     const list = byId('threads');
     if(remote)historyNote(data);
     else if (!data.configured) notice('연결 준비 중 · 병원 전용 앱 설정이 완료되지 않았습니다.', 'wait');
-    else if (!data.items.length && !more) notice('서버 설정 완료 · 첫 메시지 수신 전입니다. Meta 구독 상태는 별도 확인이 필요합니다.', 'wait');
+    else if (!data.items.length && !more) notice('저장된 수신 메시지가 없습니다. 최신 활동과 병원 발신은 ‘이전 대화 조회’에서 확인하세요.');
     else notice('저장된 수신 기록입니다. 새 메시지를 확인하려면 새로고침하세요.');
     list.querySelector('.empty')?.remove();
     const known=new Set(Array.from(list.children,x=>x.dataset.key));
@@ -148,7 +148,15 @@ async function refresh(more = false) {
       btn.addEventListener('click',()=>openThread(row.thread,false,describe(row)));
       list.append(btn);
     }
-    if (!list.childElementCount) list.append(node('p',remote?'Meta가 이 페이지에 제공한 대화가 없습니다.':'아직 받은 대화가 없습니다.','empty'));
+    if (!list.childElementCount) {
+      const empty=node('div',remote?'Meta가 이 페이지에 제공한 대화가 없습니다.':'최근 대화를 찾으시나요?', 'empty');
+      if(!remote){
+        const go=node('button','Instagram 최근 활동 보기 →');
+        go.onclick=()=>{byId('history').focus();mode(true)};
+        empty.append(go);
+      }
+      list.append(empty);
+    }
     listPage = data.next;
     byId('more').hidden = !listPage;
     if (!more && resume && data.items.some(x=>x.thread===resume)) openThread(resume);
@@ -168,7 +176,7 @@ function mode(isHistory,reason){
   remote=isHistory;
   byId('local').setAttribute('aria-pressed',String(!remote));
   byId('history').setAttribute('aria-pressed',String(remote));
-  byId('listTitle').textContent=remote?'이전 대화':'받은 대화';
+  byId('listTitle').textContent=remote?'Instagram 대화':'받은 대화';
   byId('order').textContent=remote?'최근 활동순':'최근 수신순';
   byId('zone').textContent=remote?'조회 전용 · 한국 시간':'수신 전용 · 한국 시간';
   byId('explain').textContent=remote?'Meta가 제공하는 범위만 표시합니다. 이전 대화 본문은 병원 DB에 복사하지 않으며 미답 처리나 자동 발신에 사용하지 않습니다.':localExplain;
@@ -177,6 +185,39 @@ function mode(isHistory,reason){
     notice(reasons[reason],'error');
   } else refresh();
 }
+const comparison=byId('comparison');
+const check=byId('check');
+check.onclick=async()=>{
+  check.disabled=true;
+  comparison.hidden=false;
+  comparison.dataset.state='';
+  comparison.textContent='Instagram 최근 수신과 저장 기록을 대조하고 있습니다.';
+  try {
+    const response=await fetch(base+'/delivery-check',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(22000)});
+    const data=await response.json();
+    if(!response.ok)throw {reason:data.error,status:response.status};
+    const {incoming,stored,latestStored,outgoing,threads,limited,skipped,legacy}=data;
+    const date=value=>stamp.format(new Date(value));
+    const title=incoming
+      ?'최근 수신 '+date(data.latestAt)+' · '+(latestStored?'저장 확인':'저장 여부 미확인')
+      :'조회 범위에 대조할 수신이 없습니다.';
+    const scope='최근 대화 최대 5개, 각 10건까지 확인합니다.';
+    const counts=['대화 '+threads+'개',incoming?'수신 '+incoming+'건 중 저장 확인 '+stored+'건':'',
+      outgoing?'병원 발신 '+outgoing+'건 제외':''].filter(Boolean).join(' · ');
+    comparison.dataset.state=stored<incoming||skipped?'wait':'';
+    comparison.replaceChildren(node('strong',title),
+      node('p',counts),
+      node('small',date(data.since)+' – '+date(data.checkedAt)+' (한국 시간)'),
+      node('small',scope+(limited?' 전체 내역은 포함되지 않습니다.':'')+
+        (legacy?' 기존 연결은 인증 시작 10분 후부터 대조합니다.':'')+
+        (skipped?' 계정이나 방향이 불분명한 '+skipped+'건은 제외했습니다.':'')));
+    if(stored<incoming)comparison.append(node('small','전달 지연이나 메시지 형식에 따라 일치하지 않을 수 있습니다. 잠시 후 다시 확인하거나 이전 대화 조회에서 원문을 확인하세요.'));
+  } catch(err) {
+    comparison.dataset.state='wait';
+    const reason=err.status===401?'관리자 로그인이 필요합니다.':reasons[err.reason]||'잠시 후 다시 확인하세요.';
+    comparison.textContent='저장 여부를 확인하지 못했습니다. '+reason;
+  } finally {check.disabled=false}
+};
 byId('local').onclick=()=>mode(false);
 byId('history').onclick=()=>mode(true);
 byId('connect').onclick=async()=>{

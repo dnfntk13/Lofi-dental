@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {clinicHistory} from '../lib/clinic-instagram-history.mjs';
-import {createClinicInstagram} from '../lib/clinic-instagram.mjs';
+import {createClinicInstagram,clinicStore,inbound} from '../lib/clinic-instagram.mjs';
 const root='https://lofiesthetic.com/api/admin/instagram-crm';
 const origin=new URL(root).origin;
 const account='111',handle='lofi_esthetic_dentistry',app='1140170092183593';
@@ -14,7 +14,7 @@ const msg={id:'mid',created_time:updated_time,from:party,to:{data:[clinic]},mess
 const scopes=['instagram_basic','instagram_manage_messages','public_profile'];
 function fixture(options={}){
   const calls=[],writes=[];
-  let clock=Date.now(),record;
+  let clock=options.clock??Date.now(),record;
   const collection=()=>({findOne:async()=>record,updateOne:async(filter,op)=>{if(options.dbFail)throw new Error('hidden');writes.push(op);record=op.$set;}});
   const fetchMeta=async(url,opts)=>{
     const u=new URL(url);
@@ -27,13 +27,13 @@ function fixture(options={}){
       '/me':{client_business_id:options.business||'333'},
       '/me/assigned_instagram_accounts':{data:options.accounts||[clinic]},
       '/111/conversations':options.list||{data:[conv,conv,{...conv,id:'another',participants:{data:[party]}}],paging:page},
-      '/ig%2Fthread/messages':{data:[msg,{...msg,id:'out',from:clinic,to:{data:[party]}},{...msg,id:'foreign',from:{id:'444'}},{...msg,id:'wrong',to:{data:[party]}}],paging:page},
+      '/ig%2Fthread/messages':options.detail||{data:[msg,{...msg,id:'out',from:clinic,to:{data:[party]}},{...msg,id:'foreign',from:{id:'444'}},{...msg,id:'wrong',to:{data:[party]}}],paging:page},
       '/111/subscribed_apps':{data:[{app_id:app,subscribed_fields:['messages']}]}
     };
     if(options.httpFailure)return Response.json({error:{code:options.httpFailure,message:'hidden'}},{status:400});
     return Response.json(responses[path]||{error:{code:100}});
   };
-  const handler=clinicHistory({account,handle,secret:options.testInput||'testing-only',verifyToken:'test-salt',collection,config:'4444',fetchMeta,
+  const handler=clinicHistory({account,handle,secret:options.testInput||'testing-only',verifyToken:'test-salt',collection,store:options.store,config:'4444',fetchMeta,
     businessHash:createHash('sha256').update('clinic-business:333').digest('hex'),now:()=>clock});
   async function request(path,headers={},method='GET'){
     let result;
@@ -59,8 +59,58 @@ function fixture(options={}){
 
 test('anonymous users cannot query, connect, check subscriptions or complete a login',async()=>{
   const h=createClinicInstagram({env:{}});
-  for(const p of ['/oauth/app-check','/oauth/status','/oauth/start','/oauth/callback','/history','/subscription']){
+  for(const p of ['/oauth/app-check','/oauth/status','/oauth/start','/oauth/callback','/history','/delivery-check','/subscription']){
     await h({method:p.endsWith('start')?'POST':'GET'},{writeHead(s,headers){assert.equal(s,401);assert.match(headers['Cache-Control'],/no-store/)},end(){}},new URL(root+p),false);
+  }
+});
+test('delivery check compares only inbound IDs and returns counts without content or identity',async()=>{
+  const at=Date.parse(updated_time);
+  const [stored]=inbound({object:'instagram',entry:[{id:account,messaging:[{
+    sender:party,recipient:clinic,timestamp:at,message:{mid:msg.id,text:msg.message}
+  }]}]},account);
+  let reads=0;
+  const store=clinicStore(async()=>({find(filter,opts){
+    reads++;
+    assert.equal(filter.account,account);
+    assert.deepEqual(opts.projection,{_id:1});
+    assert.equal(filter._id.$in.length,2);
+    assert(filter._id.$in.includes(stored._id));
+    return {toArray:async()=>[{_id:stored._id}]};
+  }}));
+  const f=fixture({store,clock:at-1000,detail:{data:[
+    msg,msg,{...msg,id:'out',from:clinic,to:{data:[party]}},
+    {...msg,id:'old',created_time:new Date(at-2000).toISOString()},
+    {...msg,id:'pending',created_time:new Date(at+1000).toISOString()},
+    {...msg,id:'alien',from:{id:'444'}}
+  ],paging:page}});
+  const path='/delivery-check';
+  assert.equal((await f.request(path)).status,409);
+  assert.equal(await f.login(),'connected');f.tick(3000);
+  assert.equal((await f.request(path,{},'POST')).status,405);
+  const {body,status}=await f.request(path);
+  assert.equal(status,200);assert.equal(reads,1);
+  assert.deepEqual(body,{since:new Date(at-1000),checkedAt:new Date(at+2000),legacy:false,
+    threads:1,incoming:2,outgoing:1,stored:1,latestStored:false,latestAt:new Date(at+1000),skipped:2,limited:true});
+  assert.equal(f.writes.length,1);
+  assert(!f.calls.slice(-2).some(([u])=>/message|username/.test(u.searchParams.get('fields'))));
+});
+test('past, outgoing, provider and storage failures do not signal missing delivery',async()=>{
+  const clock=Date.parse(updated_time);
+  const list={data:[conv]};
+  for(const [opts,status] of [
+    [{clock:clock+1000},200],
+    [{detail:{data:[{...msg,from:clinic,to:{data:[party]}}]}},200],
+    [{detail:{error:{code:10}}},403],
+    [{detail:{error:{code:190}}},409],
+    [{store:{storedKeys:async()=>{throw Error()}}},502]
+  ]){
+    const f=fixture({clock,list,...opts});
+    assert.equal(await f.login(),'connected');
+    const r=await f.request('/delivery-check');assert.equal(r.status,status);
+    if(status===200){
+      assert.equal(r.body.incoming,0);assert.equal(r.body.latestStored,null);
+      assert.equal(r.body.outgoing,opts.detail?1:0);
+    }else assert.equal(r.body.incoming,undefined);
   }
 });
 test('app check uses only the fixed app, emits an enum and never creates a clinic connection',async()=>{
