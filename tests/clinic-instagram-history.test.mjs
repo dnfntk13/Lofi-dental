@@ -33,7 +33,7 @@ function fixture(options={}){
     if(options.httpFailure)return Response.json({error:{code:options.httpFailure,message:'hidden'}},{status:400});
     return Response.json(responses[path]||{error:{code:100}});
   };
-  const handler=clinicHistory({account,handle,secret:'testing-only',verifyToken:'test-salt',collection,config:'4444',fetchMeta,
+  const handler=clinicHistory({account,handle,secret:options.testInput||'testing-only',verifyToken:'test-salt',collection,config:'4444',fetchMeta,
     businessHash:createHash('sha256').update('clinic-business:333').digest('hex'),now:()=>clock});
   async function request(path,headers={},method='GET'){
     let result;
@@ -66,7 +66,7 @@ test('anonymous users cannot query, connect, check subscriptions or complete a l
 test('app check uses only the fixed app, emits an enum and never creates a clinic connection',async()=>{
   const path='/oauth/app-check',headers={origin,'x-clinic-login':'check'};
   for(const [opts,outcome] of [
-    [{},'verified'],[{appResult:{id:'444'}},'inconclusive'],[{httpFailure:190},'rejected'],
+    [{},'verified'],[{appResult:{id:'444'}},'inconclusive'],[{httpFailure:190},'rejected_unexpected_format'],
     [{httpFailure:4},'inconclusive'],[{httpFailure:10},'inconclusive']
   ]){
     const f=fixture(opts);
@@ -82,6 +82,18 @@ test('app check uses only the fixed app, emits an enum and never creates a clini
     assert.equal(request.headers.Authorization,'Bearer '+app+'|testing-only');
     assert.equal(f.writes.length,0);
     assert.equal((await f.request('/oauth/status')).body.lastLogin,null);
+  }
+});
+test('input hints require explicit app rejection, never try an alternate credential',async()=>{
+  const a='a'.repeat(32), b='b'.repeat(32);
+  for(const [testInput,appAuth] of [[app,'rejected_identifier'],[a,'rejected'],[a+a,'rejected_repeated'],
+    [a+b,'rejected_possible_append'],['*****'+b,'rejected_mask'],['test.invalid','rejected_unexpected_format']]){
+    const f=fixture({testInput,httpFailure:190});
+    const res=await f.request('/oauth/app-check',{origin,'x-clinic-login':'check'},'POST');
+    assert.deepEqual(res.body,{appAuth});
+    assert.equal(f.calls.length,1);
+    assert.equal(f.calls[0][1].headers.Authorization,'Bearer '+app+'|'+testInput);
+    assert.equal(f.writes.length,0);
   }
 });
 test('login diagnostics only report a validated attempt and its failure stage',async()=>{
