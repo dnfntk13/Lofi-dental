@@ -27,7 +27,18 @@ function fixture(opts={}){
   const box={seal:(k,v)=>JSON.stringify(v),open:(k,v)=>JSON.parse(v)};
   const inbox=createInbox({account,box,origin,now:()=>clock,store:{state},credential:async()=>({token:'fixture'}),
     readRaw:async req=>Buffer.from(JSON.stringify(req.data)),graph:'https://test.invalid',
-    read:async (path,args,token,schema)=>schema.parse(path.endsWith('conversations')?{data:[row]}:path.endsWith('/messages')?row.messages:row),
+    read:async (path,args,token,schema)=>{
+      if(opts.fallback&&path.endsWith('conversations')){
+        if(args.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
+        return schema.parse({data:[{...row,messages:undefined}]});
+      }
+      if(path.endsWith('conversations')&&args.limit==='6'){
+        assert.equal(args.fields.includes('messages'),false);
+        return schema.parse({data:[{...row,messages:undefined}],paging:{next:'next',cursors:{after:'after'}}});
+      }
+      if(opts.failDetail)throw Object.assign(Error(),{reason:'provider_error'});
+      return schema.parse(path.endsWith('conversations')?{data:[row]}:path.endsWith('/messages')?row.messages:row);
+    },
     fetchMeta:async(url,opts2)=>{
       calls++;
       assert.equal(url,'https://test.invalid/111/messages');assert.equal(opts2.method,'POST');
@@ -112,9 +123,57 @@ test('atomic reservation for simultaneous clicks and immutable identity filter f
   assert.deepEqual(filter,{account,_id:del.key,thread:peer});
   assert.deepEqual(changed.$set,{unsent:true,body:'',types:[]});
 });
+test('fallback is unknown, preview checks are read-only and do not resolve empty or ambiguous data',async()=>{
+  const list={'x-clinic-thread':''};
+  for(const out of [true,false]){
+    const f=fixture({fallback:true,list:[make('abc',out)]});
+    const page=await f.request('',null,list);
+    assert.equal(page.previews,false);assert.equal(page.reviewCount,1);
+    assert.equal(page.items[0].unanswered,null);assert.equal(page.items[0].unread,null);
+    assert.equal(page.items[0].reviewRequired,true);
+    const headers={'x-clinic-thread':page.items[0].thread};
+    const checked=await f.request('/preview',null,headers);
+    assert.equal(checked.reviewRequired,false);assert.equal(checked.unanswered,!out);
+    assert.equal(checked.preview.direction,out?'out':'in');assert(!checked.items);
+    assert.equal((await f.request()).unread,!out);
+    assert.equal((await f.request('/preview',{},headers)).status,405);
+    assert.equal((await f.request('/preview',null,headers)).error,'checked_recently');
+    f.tick(60000);
+    assert.equal((await f.request('/preview')).status,200);assert.equal(f.calls(),0);
+  }
+  for(const data of [[],[make('a'),make('b',true)],[{...make('a'),from:undefined}],[{...make('a'),is_deleted:true}]]){
+    const f=fixture({list:data});
+    const page=await f.request('',null,list);
+    assert.equal(page.reviewCount,1);assert.equal(page.items[0].unanswered,null);
+    assert.equal((await f.request('/preview')).reviewRequired,true);
+  }
+  const f=fixture({fallback:true,failDetail:true});
+  await assert.rejects(f.request('/preview'),{reason:'provider_error'});
+  assert.equal((await f.request('',null,list)).items[0].unanswered,null);
+});
+test('the provisional list never marks messages read, decides reply status or advances the full cursor',async()=>{
+  const f=fixture();
+  const fast=await f.request('',null,{'x-clinic-thread':'','x-clinic-index':'1'});
+  assert(fast.index&&fast.limited);assert.equal(fast.next,null);assert.equal(fast.items[0].unanswered,null);
+  assert.equal(fast.items[0].preview,undefined);
+  const detailed=await f.request('',null,{'x-clinic-thread':fast.items[0].thread});
+  assert(detailed.unread&&detailed.unanswered);assert.equal(f.calls(),0);
+});
+test('preview budget is shared, rejects wrong pairs and resets after a minute',async()=>{
+  const f=fixture();
+  for(let i=0;i<7;i++){
+    const other=String(222+i);
+    f.row.participants.data[1]={id:other};f.list[0].from={id:other};
+    const t=(await f.request('',null,{'x-clinic-thread':''})).items[0];
+    const result=await f.request('/preview',null,{'x-clinic-thread':t.thread});
+    assert.equal(result.status,i<6?200:429);
+  }
+  f.tick(60001);assert.equal((await f.request('/preview')).error,'unverified');
+  assert.equal(f.calls(),0);
+});
 test('admin auth gates all inbox endpoints',async()=>{
   const handler=createClinicInstagram({env:{}});
-  for(const route of ['', '/send','/read','/removed']){
+  for(const route of ['', '/send','/read','/removed','/preview']){
     await handler({method:'POST'},{writeHead(s){assert.equal(s,401)},end(){}},new URL(origin+'/api/admin/instagram-crm/inbox'+route),false);
   }
 });

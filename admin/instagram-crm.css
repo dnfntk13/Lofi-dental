@@ -102,6 +102,11 @@ h1{font-size:24px}
 .dot{color:#a42553}
 .dot::before{content:"";display:inline-block;border-radius:50%;background:#d72e64;width:8px;height:8px;margin-right:5px}
 .badge{color:var(--brand)}
+.uncertain{color:#82490b;font-size:13px;font-weight:700}
+#review{margin:0 12px 6px;padding:4px 8px 4px 10px;border-radius:10px;background:#fff1d8;color:#704711;font-size:13px;display:flex;align-items:center;gap:6px}
+#reviewText{flex:1}
+#nextChat{display:none}
+.loading{color:var(--muted);font-size:13px}
 #native,.menu a{color:var(--brand);font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
 .right .bar{padding:6px 18px}
 #detail{padding:0 clamp(14px,3vw,40px)}
@@ -129,6 +134,8 @@ article.out{margin-right:42px}
   body:has(#inbox.selected){overflow:hidden}
   .right .bar{padding:4px 9px;gap:5px;flex-wrap:nowrap;min-height:54px}
   #person{font-size:14px;flex:1}
+  #nextChat{display:block}
+  #back,#nextChat{padding:4px 8px}
   #native{font-size:12px}
   #compose{padding:7px 10px 2px}
   #detail{padding:0 14px}

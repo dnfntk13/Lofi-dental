@@ -36,6 +36,9 @@
           <button data-filter="unread" aria-pressed="false">안 읽음</button>
           <button data-filter="unanswered" aria-pressed="false">미답</button>
         </div>
+        <div id="review" hidden>
+          <span id="reviewText" role="status"></span>
+        </div>
         <div class="scroll"><div id="threads"></div>
           <button id="more" hidden>대화 더 보기</button>
         </div>
@@ -43,6 +46,7 @@
       <section class="right" aria-label="메시지 상세">
         <div class="bar">
           <button id="back">← 목록</button><h2 tabindex="-1" id="person">대화 상세</h2>
+          <button id="nextChat" aria-label="다음 대화" hidden>다음 ›</button>
           <a id="native" target="_blank" rel="noopener noreferrer" hidden>Instagram 열기 ↗</a>
         </div>
         <div class="scroll" id="detail">
