@@ -32,6 +32,7 @@ import { createAdminAiUsage } from "./lib/admin-ai-usage.mjs";
 import { instagramBookingRules, validatedInstagramExtraction, currentKoreanClock } from "./lib/instagram-booking-rules.mjs";
 import { autoQueueDentweb } from "./lib/dentweb-auto-queue.mjs";
 import { assertDentwebJobIdentity, adminContactFields } from "./lib/dentweb-job-identity.mjs";
+import { linkedSpelling, spellingRecoveryFilter } from "./lib/dentweb-linked-spelling.mjs";
 import { validateSharedPhoneIdentity } from './lib/dentweb-shared-phone.mjs';
 import { provisionalConflict, supersedeProvisional } from "./lib/dentweb-provisional.mjs";
 import { queueCancellation, isCancelledReservation } from "./lib/reservation-cancellation.mjs";
@@ -5361,6 +5362,11 @@ createServer(async (request, response) => {
       let savedRecord = null;
       const collection = await getInboxCollection();
       const cancellationCompletion = status === "completed" && payload.action === "cancel";
+      if (payload.spellingRecovery !== undefined && (status !== "pending" || !collection)) {
+        response.writeHead(409, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ message: "Atomic linked recovery unavailable" }));
+        return;
+      }
       const completionFilter = cancellationCompletion
         ? { dentwebAction: "cancel", dentwebReservationId: Number(payload.dentwebReservationId), dentwebSyncStatus: { $in: ["processing", "completed"] } }
         : {};
@@ -5369,6 +5375,16 @@ createServer(async (request, response) => {
         assertRescheduleCallback(existing, { ...payload, status });
         await reservationOperations.assertIdle(Number(existing?.dentwebReservationId));
         if (existing?.dentwebOperationId) throw new Error("Use the reservation operation result endpoint");
+        if (payload.spellingRecovery !== undefined) {
+          const guard = spellingRecoveryFilter(existing, payload.spellingRecovery);
+          if (!guard) {
+            response.writeHead(409, { "Content-Type": "application/json" });
+            response.end(JSON.stringify({ message: "Linked spelling or original failure changed" }));
+            return;
+          }
+          Object.assign(completionFilter, guard);
+          syncFields.dentwebSpellingNote = payload.spellingRecovery.note;
+        }
         // Every callback is fenced against an operation created after the read.
         completionFilter.dentwebReschedule = existing?.dentwebReschedule ?? null;
         completionFilter.dentwebOperationId = null;
@@ -5386,7 +5402,8 @@ createServer(async (request, response) => {
         }
         savedRecord = await collection.findOneAndUpdate(
           { id, ...completionFilter },
-          { $set: syncFields },
+          { $set: syncFields, ...(existing?.dentwebSpellingNote && ["failed", "completed"].includes(status)
+            ? { $unset: { dentwebSpellingNote: "" } } : {}) },
           { returnDocument: "after", projection: { _id: 0 } },
         );
       } else {
@@ -5425,7 +5442,7 @@ createServer(async (request, response) => {
   if (pathname === "/api/admin/dentweb/capabilities" && request.method === "GET") {
     if (!adminAuthorized) { requestAuth(response); return; }
     response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    response.end(JSON.stringify({ identityReadinessVersion: 3, namedContactBookingSupported: true, provisionalBookingSupported: true, provisionalDuplicateResolution: true, sharedPhoneIdentityVersion: 1 }));
+    response.end(JSON.stringify({ identityReadinessVersion: 3, namedContactBookingSupported: true, provisionalBookingSupported: true, provisionalDuplicateResolution: true, sharedPhoneIdentityVersion: 1, linkedSpellingRecoveryVersion: 1 }));
     return;
   }
 
@@ -5500,8 +5517,11 @@ createServer(async (request, response) => {
         }
       }
 
-      if (record && provisionalConflict(record, await readInbox())) {
-        const error = "DUPLICATE_EMAIL_DATE: Multiple web requests for this email and date require review.";
+      const spelling = record?.dentwebSpellingNote ? linkedSpelling(record, record.dentwebSpellingNote) : null;
+      const staleSpelling = record?.dentwebSpellingNote && !spelling;
+      if (record && (staleSpelling || provisionalConflict(record, await readInbox()))) {
+        const error = staleSpelling ? "Linked spelling proof changed; review required."
+          : "DUPLICATE_EMAIL_DATE: Multiple web requests for this email and date require review.";
         if (collection) await collection.updateOne({ id: record.id, dentwebProcessingAt: now.toISOString() },
           { $set: { dentwebSyncStatus: "failed", dentwebSyncError: error, dentwebSyncUpdatedAt: now.toISOString() } });
         else {
@@ -5531,6 +5551,7 @@ createServer(async (request, response) => {
           verifiedMessagingContact: record.verifiedMessagingContact,
           action: record.dentwebAction || "upsert",
           reschedule: record.dentwebReschedule,
+          ...spelling,
         } : null,
       }));
     } catch (error) {
