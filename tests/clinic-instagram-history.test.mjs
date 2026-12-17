@@ -204,3 +204,19 @@ test('a valid empty page differs from missing permission, invalid credentials an
     const f=fixture({list});await f.login();assert.equal((await f.request('/history')).status,expected);
   }
 });
+
+test('the short-lived directory returns navigation only, and the sealed reference still requires a fresh read',async()=>{
+  const state={mask:async()=>{},forget:async()=>{},removed:async()=>[],flags:async()=>new Map()};
+  const f=fixture({store:{state},list:{data:[{...conv,messages:{data:[msg]}}]},detail:{data:[msg]}});
+  await f.login();
+  const index=()=>f.request('/inbox',{'x-clinic-index':'1'});
+  const full=await f.request('/inbox');
+  assert.equal(full.status,200);const count=f.calls.length;
+  const fast=(await index()).body;
+  assert.equal(fast.items.length,1);
+  assert.equal(fast.items[0].unanswered,null);assert.equal(fast.items[0].unread,null);
+  assert.equal(f.calls.length,count);assert(!JSON.stringify(fast).includes(msg.message));
+  const fresh=await f.request('/inbox',{'x-clinic-thread':fast.items[0].thread});
+  assert.equal(fresh.body.items[0].body,msg.message);assert.equal(f.calls.length,count+1);
+  f.tick(121000);await index();assert.equal(f.calls.length,count+2);
+});

@@ -23,7 +23,7 @@ function fixture(opts={}){
     revision:async()=>hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
     mask:async()=>{},forget:async()=>{},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt}])),
     signedSince:async()=>opts.signed||[],
-    original:async()=>opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],body:opts.text??question}],
+    original:async()=>opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}],
     consume:async()=>{if(used)return false;used=true;return true},
     reserve:async(a,p,time,fp,at,first)=>{assert(first);if(pending||receipt)return null;pending=true;
       return async value=>{pending=false;receipt=value}}
@@ -136,4 +136,46 @@ test('post-claim reply, skip, stale, timeout and mismatched readback are never v
     else assert.equal(r.data.status,'unknown');
     await f.complete(c);assert(f.posts()<=1);
   }
+});
+
+import {answers} from '../lib/clinic-instagram-questions.mjs';
+import {verifiedSource} from '../lib/clinic-instagram.mjs';
+const policy=(templateId,mode='OFF')=>({templateId,mode,activatedAt:iso(start-60000)});
+const startClaim=(f,e,params)=>f.call('claim',{messageId:e.id,threadId:e.threadId,reviewRef:e.reviewRef,version:e.version,...params});
+test('signed website messages reject ads-as-content, reactions, echoes and compound events',()=>{
+  const text={text:question};
+  for(const message of [{...text,is_echo:true},{...text,quick_reply:{}},{...text,ad_card:{}},{...text,attachments:[{}]}])
+    assert(!verifiedSource({message}).userTextVerified);
+  assert(!verifiedSource({message:text,reaction:{}}).userTextVerified);
+  const source=url=>verifiedSource({message:text,referral:{source:'ADS',source_url:url}});
+  assert(!source('https://www.instagram.com/p/DgHvselABOn/').adTopicVerified);
+  assert(!source('https://www.instagram.com/p/DgHvselABOnx/').adTopicVerified);
+  assert(!source('https://other.invalid/p/DgHvselABOn/').adTopicVerified);
+});
+test('approved exact first contacts use fixed text and checked receipts only',async()=>{
+  for(const [id,row] of Object.entries(answers))for(const text of row.questions){
+    const generic=id==='lofi_meta'||text==='How much does it cost?';
+    if(generic)assert(!(await fixture({text}).changes()).templateId);
+    const source=generic?{adTopicVerified:true,adTopic:'general'}:{};
+    const f=fixture({text,reply:row.reply,source}),e=await f.changes();
+    assert.equal(e.templateId,id);assert(e.userTextVerified);
+    const p=policy(id);
+    const c=(await startClaim(f,e,p)).data;assert(c?.userTextVerified&&c.firstContact&&c.externalChecked);
+    const r=await f.complete(c,'reply',p);
+    assert.deepEqual(r.data,{status:'sent',verified:true});assert.equal(f.posts(),1);
+  }
+});
+test('activatedAt and mode are bound to claim, no legacy extension, no guessing topics',async()=>{
+  const text='How much is whitening?',f=fixture({text}),e=await f.changes(),p=policy(e.templateId,'ON');
+  assert.equal(await f.claim(e),null);
+  assert.equal((await startClaim(f,e,{...p,activatedAt:e.receivedAt})).data,null);
+  assert.equal((await startClaim(f,e,{...p,templateId:'lofi_implant'})).data,null);
+  assert.equal((await startClaim(f,e,{templateId:p.templateId})).code,400);
+  const c=(await startClaim(f,e,p)).data;
+  assert.equal((await f.complete(c,'reply',{...p,mode:'OFF'})).code,400);
+  assert.equal(f.posts(),0);
+  assert(!(await fixture({text,card:true}).changes()).templateId);
+  const source={adTopicVerified:true,adTopic:'whitening'};
+  assert.equal((await fixture({text:'Can I get more info on this?',source}).changes()).templateId,'lofi_whitening');
+  assert(!(await fixture({text:'How much does it cost?',source}).changes()).templateId);
 });

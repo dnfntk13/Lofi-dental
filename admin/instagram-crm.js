@@ -131,7 +131,8 @@ function renderList(){
   for(const t of rows){
     const m=t.preview;
     if(filter!=='all'&&!t[filter]&&!t.reviewRequired)continue;
-    const snippet=t.index?'메시지 확인 중…':m?(m.direction==='out'?'나 · ':'')+text(m):
+    const saved=t.local&&!t.local.unsent&&!gone(t.local)&&t.local.stored&&(!m||m===t.local||t.index);
+    const snippet=saved?'저장 수신 · '+t.local.stored:t.index?'메시지 확인 중…':m?(m.direction==='out'?'나 · ':'')+text(m):
       t.verifiedAt&&!t.reviewRequired?'개별 확인 · 미리보기 지연':'원문 미확인';
     if(q&&!(name(t)+' '+snippet).toLowerCase().includes(q))continue;
     const row=node('button','','row');
@@ -160,8 +161,11 @@ function renderList(){
 function mergeLocal(row){
   const id=row.thread;
   const t=state.get(id)||{peer:id,at:row.at};
-  const m={key:row.key,peer:id,direction:'in',at:row.at,unsent:row.unsent,unverified:true};
+  const m={key:row.key,peer:id,direction:'in',at:row.at,unsent:row.unsent,unverified:true,stored:row.stored||row.body||''};
+  if(t.local?.key===m.key&&t.local.unsent)m.unsent=true;
+  if(t.local&&Date.parse(t.local.at)>Date.parse(row.at))return;
   m.unsent ||= gone(m);
+  if(m.unsent||listFailed)m.stored='';
   t.local=m;
   if(!t.thread||Date.parse(row.at)>Date.parse(t.at)+999){
     t.at=row.at;t.preview=m;uncertain(t);
@@ -183,15 +187,29 @@ async function refresh(more=false){
   const version=serial,first=!state.size&&!more,started=Date.now();
   loading=true;el('more').disabled=el('refresh').disabled=true;
   let pending=first;
+  function resumeSelection(){
+    if(peer&&current()?.thread&&waitingFor===peer){
+      waitingFor='';
+      el('person').textContent=name(current());el('native').href=nativeLink(current());
+      openDetail();
+    }
+  }
   if(first)api('/inbox',{'X-Clinic-Index':'1'}).then(data=>{
-    if(!pending||!data.index||version!==serial)return;
-    for(const t of data.items)mergeRemote({...t,index:true});
+    if(!pending||!data.index)return;
+    for(const t of data.items)if(!state.get(t.peer)?.verifiedAt)mergeRemote({...t,index:true});
+    resumeSelection();
     notice('최근 대화부터 열 수 있습니다. 미리보기를 불러오고 있습니다.');
     renderList();
   }).catch(()=>{}); // The full list independently reports any failure.
+  const localRequest=more&&!localPage?null:api(more?'?before='+encodeURIComponent(localPage):'');
+  if(first)localRequest.then(data=>{
+    if(!pending)return;
+    data.items.forEach(mergeLocal);renderList();
+    if(data.items.length)notice('저장된 수신 먼저 표시 · 최근 발신과 미답 확인 중…');
+  }).catch(()=>{});
   const [remote,local]=await Promise.allSettled([
     more&&!page?null:api('/inbox',requestHeaders('',more?page:'')),
-    more&&!localPage?null:api(more?'?before='+encodeURIComponent(localPage):'')
+    localRequest
   ]);
   pending=false;
   try{
@@ -200,6 +218,7 @@ async function refresh(more=false){
       if(remote.reason)for(const t of state.values()){
         t.index=false;uncertain(t);
         if(t.preview&&!t.preview.unsent){t.preview.body='';t.preview.unverified=true}
+        if(t.local)t.local.stored='';
       }
     }
     if(remote.value){
@@ -210,7 +229,7 @@ async function refresh(more=false){
       for(const t of data.items){
         const old=state.get(t.peer);
         if(old&&(old.verifiedAt>=started||t.peer===peer&&(serial!==version||busy.has(peer)||loadingDetail))){
-          old.thread=t.thread;
+          old.thread=t.thread;old.username=t.username;
           continue;
         }
         if(old?.verifiedAt&&!data.previews&&old.at===t.at&&Date.now()-old.verifiedAt<300000&&!old.reviewRequired){
@@ -229,12 +248,16 @@ async function refresh(more=false){
     }
     if(local.value){
       if(more||!localPage||!local.value.next)localPage=local.value.next;
-      local.value.items.forEach(mergeLocal);
+      if(!first)local.value.items.forEach(mergeLocal);
     }
     if(local.reason)notice('저장된 수신 기록은 확인하지 못했습니다.','wait');
     renderList();
+    resumeSelection();
+    if(waitingFor===peer&&peer){
+      notices.set(peer,'저장 수신만 확인됨 · Instagram에서 최신 대화를 확인하세요.');compose();
+    }
     if(remote.value)resolvePreviews();
-    if(!more&&peer&&version===serial&&!loadingDetail&&!busy.has(peer)&&!(current()?.verifiedAt>=started))await openDetail(false,true);
+    if(!first&&!more&&peer&&version===serial&&!loadingDetail&&!busy.has(peer)&&!(current()?.verifiedAt>=started))await openDetail(false,true);
   }finally{loading=false;el('more').disabled=el('refresh').disabled=false}
 }
 const files=new Map(), reacting=new Set();
@@ -419,6 +442,24 @@ function controls(article,m){
   }
 }
 
+let waitingFor='',selection=0;
+async function storedPreview(id,turn){
+  try{
+    const data=await api('/'+id);
+    if(turn!==selection||peer!==id||detail||(!waitingFor&&!loadingDetail))return;
+    const rows=data.items.filter(x=>x.thread===id&&!x.unsent&&!gone({...x,peer:id,direction:'in'})).slice(0,4);
+    if(!rows.length)return;
+    const box=el('messages');
+    box.replaceChildren(node('p','저장된 수신만 표시 · 병원 답장과 최신 상태 확인 중…','loading'));
+    for(const row of rows.reverse()){
+      const article=node('article','','stored');
+      article.dataset.key=row.key;
+      article.append(node('time','저장 수신 · '+when(row)),node('p',row.body||'첨부 또는 본문 미확인','bubble'));
+      box.append(article);
+    }
+    el('detail').scrollTop=el('detail').scrollHeight;
+  }catch{} // Only the verified detail controls sending or marking read.
+}
 function select(id){
   closeMedia();
   if(id===peer&&loadingDetail){el('draft').focus({preventScroll:true});return}
@@ -427,15 +468,22 @@ function select(id){
   el('person').focus({preventScroll:true});
   el('native').hidden=false;el('native').href=nativeLink(current());
   el('compose').hidden=false;el('draft').value=drafts.get(id)||'';
-  const m=current().preview;
-  const preview=m&&!m.unsent&&!m.unverified&&m.body&&!gone(m);
+  const m=current().preview||current().local;
+  const preview=m&&!m.unsent&&!gone(m)&&(m.unverified?m.stored:m.body);
   el('messages').replaceChildren(node('p',preview?'최근 미리보기 · 최신 대화 확인 중…':'대화 확인 중…','loading'));
   if(preview){
     const article=node('article','',m.direction==='out'?'out':'');
-    article.append(node('p',m.body,'bubble'));el('messages').append(article);
+    article.dataset.key=m.key;
+    if(m.unverified){article.classList.add('stored');article.append(node('time','저장 수신 · '+when(m)))}
+    article.append(node('p',preview,'bubble'));el('messages').append(article);
   }
   el('older').hidden=true;
-  renderList();compose();el('draft').focus({preventScroll:true});openDetail();
+  renderList();compose();el('draft').focus({preventScroll:true});
+  waitingFor=current().thread?'':id;
+  const turn=++selection;
+  if(!waitingFor)openDetail();
+  if(current().local||!preview)storedPreview(id,turn);
+  if(waitingFor&&!loading){notices.set(id,'저장 수신만 확인됨 · Instagram에서 최신 대화를 확인하세요.');compose()}
 }
 function compose(){
   if(!peer)return;
@@ -607,7 +655,7 @@ async function send(){
     uncertainSubmissions.delete(id);
     drafts.delete(id);
     if(peer===id){
-      el('draft').value='';await openDetail(false,true);
+      el('draft').value='';busy.delete(id);await openDetail(false,true);
       if(peer===id){
         const echoed=messages.get(data.key);
         const verified=echoed?.direction==='out'&&!echoed.unsent&&!echoed.unverified&&echoed.body===body;
@@ -625,7 +673,7 @@ async function send(){
     notices.set(id,warn({...e,reason}));
   }finally{
     busy.delete(id);compose();renderList();
-    if(peer===id&&!el('draft').readOnly)el('draft').focus({preventScroll:true});
+    if(peer===id&&!el('draft').readOnly&&document.activeElement===el('send'))el('draft').focus({preventScroll:true});
   }
 }
 async function syncRemoved(){
@@ -643,9 +691,10 @@ async function syncRemoved(){
         removed.set(signature,r);
         const t=state.get(r.peer);
         if(!t)continue;
+        if(peer===r.peer&&el('messages').querySelector('[data-key="'+r.key+'"]'))redraw=true;
         for(const m of [t.preview,t.local,peer===r.peer?messages.get(r.key):null]){
           if(!m||!gone(m))continue;
-          m.unsent=true;m.body='';changed=true;
+          m.unsent=true;m.body='';m.stored='';changed=true;
           if(peer===r.peer)redraw=true;
         }
         if(t.preview?.unsent)uncertain(t);
@@ -674,7 +723,7 @@ for(const button of document.querySelectorAll('[data-filter]'))button.onclick=()
 };
 el('back').onclick=()=>{
   closeMedia();
-  const previous=peer;
+  const previous=peer;waitingFor='';++selection;
   peer='';++serial;detail=null;messages.clear();el('messages').replaceChildren();
   el('draft').value='';el('compose').hidden=true;el('inbox').classList.remove('selected');renderList();
   (el('threads').querySelector('[data-peer="'+previous+'"]')||el('search')).focus();
