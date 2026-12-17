@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {createInbox,cancellations,inboxState,peerKey} from '../lib/clinic-instagram-inbox.mjs';
 import {createClinicInstagram} from '../lib/clinic-instagram.mjs';
@@ -12,7 +13,7 @@ const signed=e=>({object:'instagram',entry:[{id:account,messaging:[e]}]});
 const origin='https://lofiesthetic.com';
 function fixture(opts={}){
   let clock=time+5000,latestRead,unknown=false,dup=new Set(),calls=0;
-  const revoked=new Map();
+  const revoked=new Map(),posted=[];
   const state={
     async forget(a,list){for(const r of list)revoked.set([r.peer,r.key,r.direction].join(),r)},
     async mask(a,items){for(const m of items)if(revoked.has([m.peer,m.key,m.direction].join())){m.body='';m.unsent=true}},
@@ -40,21 +41,21 @@ function fixture(opts={}){
       return schema.parse(path.endsWith('conversations')?{data:[row]}:path.endsWith('/messages')?row.messages:row);
     },
     fetchMeta:async(url,opts2)=>{
-      calls++;
+      calls++;posted.push(JSON.parse(opts2.body).message.text);
       assert.equal(url,'https://test.invalid/111/messages');assert.equal(opts2.method,'POST');
       assert.equal(JSON.parse(opts2.body).recipient.id,other);
       if(opts.timeout)throw Error();
-      if(opts.reject)return Response.json({error:{code:10}},{status:403});
+      if(opts.reject)return Response.json({error:{code:10,error_subcode:123,message:'never expose provider text'}},{status:403});
       return Response.json({recipient_id:opts.wrong?'333':other,message_id:'new'+calls});
     }});
   const request=(path='',data,extra={})=>inbox('/inbox'+path,{method:data?'POST':'GET',data,headers:{
     origin,'content-type':'application/json','x-clinic-action':'manual',
     'x-clinic-thread':box.seal('',{exp:clock+2000,other,id:'thread'}),...extra}},(status,b)=>({status,...b}));
-  const send=async(body='Hello')=>{
+  const send=async(body='Hello',submissionId=randomUUID())=>{
     const {latest,inbound,version}=await request();
-    return request('/send',{latest,inbound,version,body});
+    return request('/send',{latest,inbound,version,body,submissionId});
   };
-  return {request,send,list,row,state,calls:()=>calls,tick:n=>{clock+=n}};
+  return {request,send,posted,list,row,state,calls:()=>calls,tick:n=>{clock+=n}};
 }
 test('only exact signed pairs can tombstone; both directions, messages changes and replay',async()=>{
   for(const out of [true,false]){
@@ -99,18 +100,45 @@ test('read state does not answer; stale view, wrong person and wrong origins can
 test('manual replies only, follow-on allowed; 24h boundary, denied contacts and unknown lock',async()=>{
   const f=fixture();
   assert((await f.send()).sent);f.list.unshift(make('new1',true,1000,'Hello'));
-  assert.equal((await f.send('  Hello ')).error,'duplicate');
+  assert((await f.send('  Hello ')).sent);
   assert((await f.send('Another reply')).sent);
-  assert.equal((await f.send('Another  reply')).error,'reserved');
+  assert((await f.send('Another  reply')).sent);
   f.tick(86400000-5000);
-  assert.equal((await f.send('Late')).error,'expired');assert.equal(f.calls(),2);
+  assert.equal((await f.send('Late')).error,'expired');assert.equal(f.calls(),4);
   for(const options of [{blocked:true},{list:[make('abc',false,0,'Please do not contact me')]},{local:{blocked:true}}]){
     const b=fixture(options);assert.equal((await b.send()).error,'blocked');assert.equal(b.calls(),0);
   }
   for(const options of [{timeout:true},{wrong:true}]){
     const u=fixture(options);assert.equal((await u.send()).error,'unknown');assert.equal((await u.send('next')).error,'unknown');assert.equal(u.calls(),1);
   }
-  assert.equal((await fixture({reject:true}).send()).error,'rejected');
+  assert.deepEqual(await fixture({reject:true}).send(),{status:409,error:'rejected',code:10,subcode:123});
+});
+test('exact manual text, distinct submissions, and replay protection independent of content',async()=>{
+  const f=fixture();
+  const body='  한글 🇰🇷 ￥ 価格 99% https://example.org/?q=hi&price=0\n'+'가'.repeat(1200)+'\n   ';
+  const id=randomUUID();
+  assert((await f.send(body,id)).sent);
+  assert.equal((await f.send(body,id)).error,'reserved');
+  assert.equal((await f.send('different',id)).error,'reserved');
+  assert((await f.send(body)).sent);
+  f.list.unshift(make('new2',true,1000,body));
+  assert((await f.send(body)).sent);
+  assert((await f.send('Do not contact me')).sent);
+  assert.equal((await f.send('')).error,'invalid');
+  assert.equal((await f.send(body,'not-an-id')).error,'invalid');
+  assert.deepEqual(f.posted,[body,body,body,'Do not contact me']);
+});
+test('verified inbound attachments and ties allow manual replies only on the same current pair',async()=>{
+  for(const list of [[{...make('image',false,0,''),is_unsupported:true}],
+    [make('same1'),make('same2')]]){
+    const f=fixture({list});
+    assert((await f.send('Yes')).sent);
+    assert.equal(f.calls(),1);
+  }
+  for(const opts of [{local:{latest:{at:new Date(time+1),_id:'missing'}}},
+    {list:[make('only-out',true)]},{list:[make('known'),{...make('broken'),to:undefined}]}]){
+    const f=fixture(opts);assert(!(await f.send()).sent);assert.equal(f.calls(),0);
+  }
 });
 test('atomic reservation for simultaneous clicks and immutable identity filter for clearing',async()=>{
   const f=fixture();

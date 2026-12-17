@@ -27,10 +27,16 @@ const el=byId;
 const statusText={...reasons,blocked:'연락 거부 대화입니다.',unknown:'전송 결과 미확인 · 원앱 확인 전 재전송할 수 없습니다.',
   changed:'대화가 바뀌었습니다. 새로고침 후 확인하세요.',unverified:'수신 정보 미확인 · 원앱에서 확인하세요.',
   expired:'답장 가능 시간(24시간)이 지났습니다. 초안을 복사해 원앱에서 확인하세요.',
-  reserved:'중복 또는 처리 중인 답장입니다. 원앱을 확인하세요.',duplicate:'이미 보낸 내용입니다.',
+  reserved:'이미 접수됐거나 처리 중인 요청입니다. 원앱을 확인하세요.',
+  invalid:'요청 형식을 확인하지 못했습니다. 대화를 다시 열어 주세요.',
+  payload_too_large:'요청 용량이 서버의 1MB 한도를 넘었습니다.',
+  bad_origin:'공식 관리자 페이지에서 다시 열어 주세요.',
   rejected:'Meta에서 전송을 거절했습니다. 원앱에서 확인하세요.',unauthorized:'관리자 로그인이 필요합니다.'};
 const state=new Map(), drafts=new Map(), busy=new Set(), removed=new Map(), notices=new Map();
 const attempts=new Map();
+// A lost HTTP response must not turn a second click into a second delivery.
+const uncertainSubmissions=new Map();
+let composing=false;
 let checking=false,autoAfter=0,pauseUntil=0,listFailed=false,nextPeer='',loadingDetail=0;
 let peer='',page='',localPage='',filter='all',serial=0,reading='',loading=false,detail=null,messages=new Map();
 const name=t=>t.username?'@'+t.username:'대화 '+t.peer.slice(0,6).toUpperCase();
@@ -40,7 +46,13 @@ const current=()=>state.get(peer);
 const gone=m=>removed.has(m.peer+'/'+m.direction+'/'+m.key);
 const nativeLink=t=>t.username?'https://ig.me/m/'+encodeURIComponent(t.username):'https://www.instagram.com/direct/inbox/';
 function notice(message,kind=''){el('status').textContent=message;el('status').dataset.state=kind}
-function warn(error){return statusText[error.reason]||'조회에 실패했습니다. 다시 확인해 주세요.'}
+function warn(error){
+  if(error.reason==='rejected'&&Number.isInteger(error.code)){
+    const codes=[error.code,error.subcode].filter(Number.isInteger).join('/');
+    return 'Meta에서 전송을 거절했습니다. 오류 코드 '+codes+' · 초안을 유지했습니다.';
+  }
+  return statusText[error.reason]||'조회에 실패했습니다. 다시 확인해 주세요.';
+}
 function requestHeaders(thread,cursor){
   const headers={};
   if(thread)headers['X-Clinic-Thread']=thread;
@@ -55,13 +67,14 @@ async function api(path,headers={},payload){
   }
   const r=await fetch(base+path,options);
   if(r.status===401){
-    ++serial;peer='';state.clear();drafts.clear();messages.clear();detail=null;
+    ++serial;peer='';state.clear();messages.clear();detail=null;
     el('threads').replaceChildren();el('messages').replaceChildren();el('draft').value='';
     el('compose').hidden=el('native').hidden=true;el('person').textContent='대화 상세';
     notice(statusText.unauthorized,'error');
+    throw {reason:'unauthorized'};
   }
   const data=await r.json();
-  if(!r.ok)throw {reason:data.error};
+  if(!r.ok)throw {reason:data.error,code:data.code,subcode:data.subcode};
   return data;
 }
 function uncertain(t){
@@ -218,7 +231,7 @@ async function refresh(more=false){
 }
 function select(id){
   if(id===peer&&loadingDetail){el('draft').focus({preventScroll:true});return}
-  peer=id;detail=null;messages.clear();notices.delete(id);
+  composing=false;peer=id;detail=null;messages.clear();notices.delete(id);
   el('inbox').classList.add('selected');el('person').textContent=name(current());
   el('person').focus({preventScroll:true});
   el('native').hidden=false;el('native').href=nativeLink(current());
@@ -239,8 +252,8 @@ function compose(){
   const reason=detail?.until&&Date.now()>=detail.until&&!detail.reason?'expired':detail?.reason;
   const wait=busy.has(peer);
   draft.readOnly=wait;
-  el('send').disabled=!!(wait||!detail||reason||!draft.value.trim());
-  el('copyDraft').disabled=!draft.value.trim();
+  el('send').disabled=!!(wait||composing||!detail||reason||!draft.value);
+  el('copyDraft').disabled=!draft.value;
   el('replyStatus').textContent=wait?'전송 결과를 확인하고 있습니다.':notices.get(peer)||statusText[reason]||
     (detail?'답장 가능 · '+stamp.format(detail.until)+'까지':'원문 확인 전에는 전송할 수 없습니다.');
 }
@@ -383,24 +396,34 @@ async function readVisible(){
   finally{reading='';if(peer!==t.peer||detail?.inbound!==m.key)requestAnimationFrame(readVisible)}
 }
 async function send(){
-  const t=current(),body=el('draft').value.trim();
-  if(!t||busy.has(peer)||el('send').disabled||!detail||!body)return;
-  const id=peer,payload={...view(),body};
-  busy.add(id);compose();
+  const t=current(),body=el('draft').value;
+  if(!t||composing||busy.has(peer)||el('send').disabled||!detail||!body)return;
+  const id=peer,previous=uncertainSubmissions.get(id);
+  const submissionId=previous?.body===body?previous.submissionId:crypto.randomUUID();
+  const payload={...view(),body,submissionId};
+  drafts.set(id,body);busy.add(id);compose();
   try{
     const data=await api('/inbox/send',requestHeaders(t.thread),payload);
-    if(!data.sent)throw {reason:'unknown'};
+    if(data.sent!==true||!data.key)throw {reason:'unknown'};
+    uncertainSubmissions.delete(id);
     drafts.delete(id);
     if(peer===id){
       el('draft').value='';await openDetail(false,true);
       if(peer===id){
-        notices.set(id,messages.has(data.key)?'전송 완료':'Meta 전송 접수 · 대화 반영 확인 중');
+        const echoed=messages.get(data.key);
+        const verified=echoed?.direction==='out'&&!echoed.unsent&&!echoed.unverified&&echoed.body===body;
+        notices.set(id,verified?'전송 완료':'Meta 전송 접수 · 원대화 반영 미확인');
         el('detail').scrollTop=el('detail').scrollHeight;
       }
     }
   }catch(e){
-    notices.set(id,warn({reason:e.reason||'unknown'}));
-    if(peer===id)detail=null;
+    const reason=e.reason||'unknown';
+    if(reason==='unknown')uncertainSubmissions.set(id,{submissionId,body});
+    if(peer===id){
+      if(reason==='changed')await openDetail(false,true);
+      else if(reason!=='rejected'&&reason!=='payload_too_large')detail=null;
+    }
+    notices.set(id,warn({...e,reason}));
   }finally{
     busy.delete(id);compose();renderList();
     if(peer===id&&!el('draft').readOnly)el('draft').focus({preventScroll:true});
@@ -437,8 +460,10 @@ el('draft').oninput=()=>{
   if(el('draft').value)drafts.set(peer,el('draft').value);else drafts.delete(peer);
   notices.delete(peer);compose();
 };
+el('draft').addEventListener('compositionstart',()=>{composing=true;compose()});
+el('draft').addEventListener('compositionend',()=>{composing=false;compose()});
 el('draft').onkeydown=e=>{
-  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}
+  if(e.key==='Enter'&&!composing&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!e.repeat)send()}
 };
 el('send').onclick=send;
 el('copyDraft').onclick=()=>copy(el('draft').value);
