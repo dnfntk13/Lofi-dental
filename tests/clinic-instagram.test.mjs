@@ -98,3 +98,16 @@ test('verification counts are private to authenticated admins and read-only',asy
     else assert.equal(res.body.counts,undefined);
   }
 });
+
+test('signed messages change format shares the same key and never widens PC reply eligibility',()=>{
+  const first={...event,message:{mid:'request',text:'Where are you located?'}};
+  const changes=value=>({object:'instagram',entry:[{id:account,changes:[{field:'messages',value}]}]});
+  const [direct]=inbound(payload(first),account);
+  const [changed]=inbound(changes(first),account);
+  assert.equal(changed._id,direct._id);
+  assert.equal(changed.thread,direct.thread);
+  assert.equal(changed.userTextVerified,undefined);
+  assert.equal(changed.sender,undefined);
+  for(const bad of [{recipient:{id:'555'}},{is_echo:true},{reaction:{}},{read:{}},{message_edit:{}}])
+    assert.deepEqual(inbound(changes({...first,...bad}),account),[]);
+});

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {requestHints} from '../lib/clinic-instagram-history.mjs';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {createInbox,cancellations,inboxState,peerKey} from '../lib/clinic-instagram-inbox.mjs';
@@ -15,6 +16,7 @@ function fixture(opts={}){
   let clock=time+5000,latestRead,unknown=false,dup=new Set(),calls=0;
   const revoked=new Map(),posted=[];
   const state={
+    async revision(a){assert.equal(a,account);return 'sample'},
     async forget(a,list){for(const r of list)revoked.set([r.peer,r.key,r.direction].join(),r)},
     async mask(a,items){for(const m of items)if(revoked.has([m.peer,m.key,m.direction].join())){m.body='';m.unsent=true}},
     async flags(){return new Map([[peer,{pending:unknown,seen:[latestRead],blocked:opts.blocked}]])},
@@ -26,9 +28,12 @@ function fixture(opts={}){
   const list=opts.list||[make('abc')];
   const row={id:'thread',updated_time:new Date(time).toISOString(),participants:{data:[clinic,patient]},messages:{data:list}};
   const box={seal:(k,v)=>JSON.stringify(v),open:(k,v)=>JSON.parse(v)};
-  const inbox=createInbox({account,box,origin,now:()=>clock,store:{state},credential:async()=>({token:'fixture'}),
+  const inbox=createInbox({account,box,origin,hints:opts.hints,now:()=>clock,store:{state},credential:async()=>({token:'fixture'}),
     readRaw:async req=>Buffer.from(JSON.stringify(req.data)),graph:'https://test.invalid',
     read:async (path,args,token,schema)=>{
+      if(opts.onRead)opts.onRead(path,args);
+      if(opts.nestedFailure&&path==='/thread'&&args.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
+      if(opts.pages&&path.endsWith('conversations'))return schema.parse(opts.pages(args,row));
       if(opts.fallback&&path.endsWith('conversations')){
         if(args.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
         return schema.parse({data:[{...row,messages:undefined}]});
@@ -201,7 +206,67 @@ test('preview budget is shared, rejects wrong pairs and resets after a minute',a
 });
 test('admin auth gates all inbox endpoints',async()=>{
   const handler=createClinicInstagram({env:{}});
-  for(const route of ['', '/send','/read','/removed','/preview','/media','/react','/attach']){
+  for(const route of ['', '/send','/read','/removed','/preview','/media','/react','/attach','/resolve','/revision']){
     await handler({method:'POST'},{writeHead(s){assert.equal(s,401)},end(){}},new URL(origin+'/api/admin/instagram-crm/inbox'+route),false);
   }
+});
+
+test('first inquiry is an inbound-only complete visible thread, never a folder assertion',async()=>{
+  const f=fixture({list:[make('second',false,1000),make('first')]});
+  const head={'x-clinic-thread':''};
+  const result=await f.request('',null,head);
+  assert.equal(result.items[0].firstInquiry,true);
+  assert.equal(result.items[0].history,undefined);
+  assert.equal((await f.request('/preview')).firstInquiry,true);
+  assert.equal((await f.request()).firstInquiry,true);
+  f.row.messages.paging={next:'next'};
+  assert.equal((await f.request()).firstInquiry,false);
+  assert.equal((await f.request('',null,head)).items[0].firstInquiry,false);
+  delete f.row.messages.paging;
+  f.list.unshift(make('response',true,3000));
+  assert.equal((await f.request()).firstInquiry,false);
+  for(const item of [{...make('f'),is_deleted:true},{...make('f'),from:undefined},{...make('f'),is_unsupported:true}]){
+    assert.equal((await fixture({list:[item]}).request()).firstInquiry,false);
+  }
+  assert.equal(f.calls(),0);
+});
+test('fresh signed peer is resolved by its scoped sender, then manually replied to with fresh verification',async()=>{
+  let now=time+5000;
+  const hints=requestHints(account,'test-secret','test-salt',()=>now);
+  const key='stored';
+  hints.remember(peer,key,'333',new Date(time));
+  assert.equal(hints.lookup(peer,key),null);
+  hints.remember(peer,key,other,new Date(time));
+  assert.equal(hints.lookup(peer,'different'),null);
+  const paths=[];
+  const f=fixture({hints,nestedFailure:true,onRead:(path,args)=>paths.push([path,args]),local:{latest:{_id:key,at:new Date(time-2000)}}});
+  const headers={'x-clinic-thread':'','x-clinic-peer':peer};
+  assert.equal((await f.request('/revision',null,headers)).revision,'sample');
+  assert.equal(paths.length,0);
+  const ref=await f.request('/resolve',null,headers);
+  assert.equal(paths[0][1].user_id,other);
+  assert.equal(ref.peer,peer);assert.equal(ref.unread,null);
+  assert.equal(f.calls(),0);
+  const detail=await f.request('',null,{'x-clinic-thread':ref.thread});
+  assert.equal(detail.unread,true);assert.equal(detail.firstInquiry,true);
+  assert((await f.send('Hello')).sent);
+  assert.equal(f.calls(),1);
+  now=time+86400000;
+  assert.equal(hints.lookup(peer,key),null);
+});
+test('resolve can find old receipts by exact peer across pages, refuses nonmatching, absent or ambiguous pairs',async()=>{
+  const local={latest:{_id:'stored',at:new Date(time)}},headers={'x-clinic-thread':'','x-clinic-peer':peer};
+  const f=fixture({local,pages:(args,row)=>args.after?{data:[row]}:{data:[],paging:{next:'more',cursors:{after:'page2'}}}});
+  assert.equal((await f.request('/resolve',null,headers)).peer,peer);
+  assert.equal((await f.request('/resolve',null,headers)).status,429);
+  assert.equal((await fixture().request('/resolve',null,headers)).error,'unverified');
+  assert.equal((await fixture().request('/resolve',{},headers)).status,405);
+  for(const data of [[],[{id:'thread',updated_time:new Date(time).toISOString(),participants:{data:[clinic,{id:'444'}]}}]]){
+    const bad=fixture({local,pages:()=>({data})});
+    assert.equal((await bad.request('/resolve',null,headers)).error,'not_listed');
+    assert.equal(bad.calls(),0);
+  }
+  const dup=fixture({local,pages:(_,row)=>({data:[row,row]})});
+  assert.equal((await dup.request('/resolve',null,headers)).error,'unverified');
+  assert.equal(f.calls(),0);
 });

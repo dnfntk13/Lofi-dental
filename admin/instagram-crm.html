@@ -33,9 +33,11 @@
         <input type="search" id="search" placeholder="아이디 또는 미리보기 검색" autocomplete="off" aria-label="불러온 대화에서 아이디 또는 미리보기 검색">
         <div class="modes" role="group" aria-label="대화 필터">
           <button data-filter="all" aria-pressed="true">전체</button>
+          <button data-filter="firstInquiry" aria-pressed="false" aria-controls="firstInfo">첫 문의</button>
           <button data-filter="unread" aria-pressed="false">안 읽음</button>
           <button data-filter="unanswered" aria-pressed="false">미답</button>
         </div>
+        <p id="firstInfo" hidden>요청함을 포함해 불러온 대화 중 병원 답장 전 첫 문의와 확인 중인 수신입니다. Instagram의 실제 폴더는 구분되지 않습니다.</p>
         <div id="review" hidden>
           <span id="reviewText" role="status"></span>
         </div>

@@ -174,3 +174,8 @@ article.out{margin-right:42px}
 #closeFile{flex:none}
 #viewer a{color:var(--brand);padding:12px 3px;display:block}
 @media(max-width:400px){#send{padding:9px} #fileTray{gap:3px} #sendFile{font-size:13px} #hint{max-width:65%}}
+
+#firstInfo{font-size:12px;line-height:1.45;color:var(--muted);margin:2px 15px 8px}
+.modes button{flex:1 0 auto;padding:6px;min-height:40px}
+.firstContact{display:inline-block;background:var(--brand);color:white;border-radius:7px;padding:2px 6px;font-size:12px;font-weight:600;margin-right:6px}
+@media(max-width:360px){.modes{margin-inline:8px}.modes button{padding-inline:4px}}
