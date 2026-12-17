@@ -146,3 +146,31 @@ article.out{margin-right:42px}
   #draft{max-height:74px}
   .modes button{padding:6px 12px}
 }
+
+#attach,.heart,#dropFile{width:44px;min-width:44px;padding:0;font-size:23px;border-radius:50%}
+#attach{background:var(--wash);color:var(--brand);border:0}
+#draft{min-width:0}
+#attach:hover,#filePreview:hover{background:#e6e0fc}
+#fileTray,.bubbleLine{display:flex;align-items:center;gap:6px;max-width:100%}
+#fileTray{margin-bottom:6px;background:#f7f6fc;border-radius:12px;padding:4px}
+#filePreview{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:2px 5px}
+#filePreview span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#filePreview img{width:40px;height:40px;border-radius:8px;object-fit:cover}
+#sendFile{color:white;background:var(--brand);padding:7px 10px}
+#inbox.dragging .right{outline:3px dashed var(--brand);outline-offset:-5px;background:#faf9ff}
+.heart{border:none;background:transparent;color:#77738a;touch-action:manipulation}
+.heart:hover,.heart[aria-pressed=true]{color:#d12157;background:#fff1f5}
+.heart[aria-pressed=true]{font-size:20px}
+.bubbleLine .bubble{min-width:0;touch-action:manipulation}
+.peerHeart{font-size:13px;color:#b61c49;background:#ffeff4;border-radius:20px;padding:3px 8px;margin-top:3px}
+.mediaButton{max-width:100%;margin:4px 4px 0 0;color:var(--brand);overflow-wrap:anywhere}
+#viewer{width:min(92vw,740px);border:0;padding:14px;border-radius:18px;max-height:94dvh;color:var(--ink)}
+#viewer::backdrop{background:#0d0a20ad}
+#fileContent{overflow:auto;text-align:center;margin:10px 0;max-height:64dvh}
+#fileContent img,#fileContent video,#fileContent audio{max-width:100%;max-height:63dvh;border-radius:10px}
+#fileContent img{cursor:zoom-in}
+#fileContent img.zoom{max-width:none;max-height:none;cursor:zoom-out}
+#fileTitle{overflow-wrap:anywhere;min-width:0}
+#closeFile{flex:none}
+#viewer a{color:var(--brand);padding:12px 3px;display:block}
+@media(max-width:400px){#send{padding:9px} #fileTray{gap:3px} #sendFile{font-size:13px} #hint{max-width:65%}}

@@ -55,7 +55,14 @@
         </div>
         <div id="compose" hidden>
           <div id="replyStatus" role="status"></div>
+          <input type="file" id="picker" hidden accept=".jpg,.jpeg,.png,.gif,.mp4,.mov,.avi,.webm,.ogg,.aac,.m4a,.wav,.pdf">
+          <div id="fileTray" hidden>
+            <button id="filePreview" aria-label="첨부 미리보기"></button>
+            <button id="dropFile" aria-label="첨부 제거">×</button>
+            <button id="sendFile">파일 보내기</button>
+          </div>
           <div class="composeLine">
+            <button id="attach" aria-label="파일 첨부" title="사진 8MB · 영상, 음성, PDF 25MB">＋</button>
             <textarea id="draft" rows="1" aria-label="답장" placeholder="답장 쓰기" autocomplete="off"></textarea>
             <button id="send" disabled>보내기</button>
           </div>
@@ -65,5 +72,10 @@
     </div>
     <footer>한국 시간 · 읽음은 병원 CRM에서만 기록합니다. 마지막으로 받은 메시지에 답장하지 않은 대화는 미답으로 표시합니다.</footer>
   </main>
+  <dialog id="viewer" aria-label="첨부 미리보기">
+    <div class="bar"><strong id="fileTitle">첨부</strong><button id="closeFile">닫기</button></div>
+    <div id="fileContent"></div>
+    <div class="bar"><a id="openFile" target="_blank" rel="noopener noreferrer">새 탭에서 열기 ↗</a><a id="downloadFile">다운로드</a></div>
+  </dialog>
 </body>
 </html>

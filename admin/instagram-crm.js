@@ -24,7 +24,14 @@ const reasons={
 };
 
 const el=byId;
-const statusText={...reasons,blocked:'연락 거부 대화입니다.',unknown:'전송 결과 미확인 · 원앱 확인 전 재전송할 수 없습니다.',
+const statusText={...reasons,
+  file_type:'지원하지 않는 파일입니다. 사진·영상·음성 또는 PDF를 선택하세요.',
+  file_size:'사진은 8MB, 영상·음성·PDF는 25MB까지 보낼 수 있습니다.',
+  reaction_unknown:'좋아요 반영 미확인 · 새로고침해 원대화를 확인하세요.',
+  reaction_busy:'좋아요가 처리 중입니다. 잠시 후 다시 확인하세요.',
+  media_expired:'첨부가 만료되었거나 삭제되었습니다. 원앱에서 확인하세요.',
+  media_unavailable:'첨부를 가져오지 못했습니다. 원앱에서 확인하세요.',
+blocked:'연락 거부 대화입니다.',unknown:'전송 결과 미확인 · 원앱 확인 전 재전송할 수 없습니다.',
   changed:'대화가 바뀌었습니다. 새로고침 후 확인하세요.',unverified:'수신 정보 미확인 · 원앱에서 확인하세요.',
   expired:'답장 가능 시간(24시간)이 지났습니다. 초안을 복사해 원앱에서 확인하세요.',
   reserved:'이미 접수됐거나 처리 중인 요청입니다. 원앱을 확인하세요.',
@@ -40,7 +47,7 @@ let composing=false;
 let checking=false,autoAfter=0,pauseUntil=0,listFailed=false,nextPeer='',loadingDetail=0;
 let peer='',page='',localPage='',filter='all',serial=0,reading='',loading=false,detail=null,messages=new Map();
 const name=t=>t.username?'@'+t.username:'대화 '+t.peer.slice(0,6).toUpperCase();
-const text=m=>m.unsent?'보내기 취소됨':m.unverified?'원문 미확인':m.body||'본문이 제공되지 않은 메시지';
+const text=m=>m.unsent?'보내기 취소됨':m.unverified?'원문 미확인':m.body||(m.files?.length?'첨부파일':'본문이 제공되지 않은 메시지');
 const when=m=>stamp.format(new Date(m.at));
 const current=()=>state.get(peer);
 const gone=m=>removed.has(m.peer+'/'+m.direction+'/'+m.key);
@@ -67,6 +74,7 @@ async function api(path,headers={},payload){
   }
   const r=await fetch(base+path,options);
   if(r.status===401){
+    closeMedia();for(const id of files.keys())discardFile(id);
     ++serial;peer='';state.clear();messages.clear();detail=null;
     el('threads').replaceChildren();el('messages').replaceChildren();el('draft').value='';
     el('compose').hidden=el('native').hidden=true;el('person').textContent='대화 상세';
@@ -229,7 +237,190 @@ async function refresh(more=false){
     if(!more&&peer&&version===serial&&!loadingDetail&&!busy.has(peer)&&!(current()?.verifiedAt>=started))await openDetail(false,true);
   }finally{loading=false;el('more').disabled=el('refresh').disabled=false}
 }
+const files=new Map(), reacting=new Set();
+let choosingFor='',viewerUrl='',viewerKey='',mediaEpoch=0;
+function closeMedia(){
+  mediaEpoch++;
+  if(el('viewer').open)el('viewer').close();
+  el('fileContent').replaceChildren();
+  for(const id of ['openFile','downloadFile'])el(id).removeAttribute('href');
+  if(viewerUrl)URL.revokeObjectURL(viewerUrl);
+  viewerUrl='';viewerKey='';
+}
+el('viewer').oncancel=()=>closeMedia();
+el('closeFile').onclick=closeMedia;
+function showFile(blob,title,key=''){
+  closeMedia();
+  viewerUrl=URL.createObjectURL(blob);viewerKey=key;
+  el('fileTitle').textContent=title;
+  const part=blob.type.split('/')[0],tag=part==='image'?'img':['video','audio'].includes(part)?part:'';
+  if(tag){
+    const media=node(tag,'');
+    if(tag==='img'){
+      media.alt='첨부 사진 · 누르면 확대';media.tabIndex=0;
+      media.onclick=()=>media.classList.toggle('zoom');
+      media.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();media.click()}};
+    }else{media.controls=true;media.preload='metadata';media.playsInline=true}
+    media.onerror=()=>media.replaceWith(node('p','미리보기 불가 · 다운로드 후 확인하세요.'));
+    media.src=viewerUrl;el('fileContent').append(media);
+  }else el('fileContent').append(node('p','PDF 문서 · 새 탭에서 열거나 다운로드하세요.'));
+  el('openFile').href=el('downloadFile').href=viewerUrl;
+  el('downloadFile').download=title;
+  el('viewer').showModal();
+}
+function showTray(){
+  const f=files.get(peer),button=el('filePreview');
+  el('fileTray').hidden=!f;
+  el('attach').disabled=busy.has(peer)||!!f;
+  el('sendFile').disabled=!f||f.unknown||busy.has(peer)||!detail||!!detail.reason||Date.now()>=detail.until;
+  el('dropFile').disabled=busy.has(peer)||!!f?.unknown;
+  if(button.dataset.id===(f?.id||''))return;
+  button.dataset.id=f?.id||'';button.replaceChildren();
+  if(!f)return;
+  if(f.file.type.startsWith('image/')){
+    const img=node('img','');img.alt='';img.src=f.url;button.append(img);
+  }
+  button.append(node('span',f.file.name+' · '+Math.ceil(f.file.size/1024)+' KB'));
+}
+function discardFile(id){
+  const f=files.get(id);if(!f)return;
+  URL.revokeObjectURL(f.url);files.delete(id);
+}
+function choose(list,id){
+  if(!id||id!==peer||busy.has(id)||!list.length)return;
+  const file=list[0];
+  let error='';
+  if(files.has(id)||list.length>1)error='첨부는 한 번에 하나씩 선택하세요.';
+  else if(!file.size||!/^image\/(jpeg|png|gif)$|^video\/(mp4|quicktime|ogg|webm|x-msvideo|avi)$|^audio\/(aac|x-aac|mp4|x-m4a|wav|x-wav)$|^application\/pdf$/.test(file.type))
+    error='지원 형식 · JPG, PNG, GIF, MP4, MOV, OGG, AVI, WebM, AAC, M4A, WAV, PDF';
+  else if(file.size>(file.type.startsWith('image/')?8:25)*1024*1024)error=statusText.file_size;
+  else{
+    files.set(id,{id:crypto.randomUUID(),file,url:URL.createObjectURL(file)});
+    notices.delete(id);
+  }
+  if(error)notices.set(id,error);
+  compose();
+}
+el('attach').onclick=()=>{choosingFor=peer;el('picker').click()};
+el('picker').onchange=e=>{choose(e.target.files,choosingFor);e.target.value='';choosingFor=''};
+el('dropFile').onclick=()=>{
+  if(!busy.has(peer)&&!files.get(peer)?.unknown){discardFile(peer);notices.delete(peer);compose()}
+};
+el('filePreview').onclick=()=>{const f=files.get(peer);if(f)showFile(f.file,f.file.name)};
+document.addEventListener('paste',e=>{
+  if(peer&&e.clipboardData?.files.length&&!el('viewer').open&&e.target!==el('search')){
+    e.preventDefault();choose(e.clipboardData.files,peer);
+  }
+});
+document.addEventListener('dragover',e=>{
+  if(e.dataTransfer.types.includes('Files')){
+    e.preventDefault();el('inbox').classList.toggle('dragging',!!peer&&!!e.target.closest('.right'));
+  }
+});
+document.addEventListener('dragleave',()=>el('inbox').classList.remove('dragging'));
+document.addEventListener('drop',e=>{
+  el('inbox').classList.remove('dragging');
+  if(!e.dataTransfer.files.length)return;
+  e.preventDefault();if(e.target.closest('.right')&&!el('viewer').open)choose(e.dataTransfer.files,peer);
+});
+el('sendFile').onclick=async()=>{
+  const id=peer,f=files.get(id),t=current();
+  if(!t||!detail||!f||f.unknown||busy.has(id)||el('sendFile').disabled)return;
+  const headers={...requestHeaders(t.thread),'X-Clinic-Action':'manual','Content-Type':'application/octet-stream',
+    'X-Clinic-Mime':f.file.type,'X-Clinic-View':JSON.stringify({...view(),submissionId:f.id})};
+  busy.add(id);compose();
+  try{
+    const r=await fetch(base+'/inbox/attach',{method:'POST',headers,body:f.file,cache:'no-store',
+      credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(90000)});
+    const data=await r.json();
+    if(!r.ok)throw {reason:r.status>=500?'unknown':data.error,code:data.code,subcode:data.subcode};
+    if(!data.sent||!data.key)throw {reason:'unknown'};
+    discardFile(id);
+    if(id===peer){
+      await openDetail(false,true);
+      if(id===peer){
+        const echoed=messages.get(data.key);
+        notices.set(id,echoed?.direction==='out'&&!echoed.unsent&&!echoed.unverified&&echoed.files?.length?
+          '첨부 전송 확인':'Meta 접수 · 원대화 첨부 확인 전');
+        el('detail').scrollTop=el('detail').scrollHeight;
+      }
+    }
+  }catch(e){
+    const reason=e.reason||'unknown';
+    if(['unknown','reserved'].includes(reason))f.unknown=true;
+    if(reason==='changed'&&id===peer)await openDetail(false,true);
+    notices.set(id,warn({...e,reason}));
+  }finally{busy.delete(id);compose();renderList()}
+};
+function controls(article,m){
+  if(m.unsent||m.unverified||gone(m))return;
+  const bubble=article.querySelector('.bubble');
+  if(m.peerLiked)article.append(node('span','♥ 상대방','peerHeart'));
+  if(m.reactionRef&&m.direction==='in'){
+    const button=node('button',m.liked?'♥':'♡','heart'),line=node('div','','bubbleLine');
+    bubble.replaceWith(line);line.append(bubble,button);
+    const active=()=>peer===m.peer&&messages.get(m.key)===m&&!gone(m)&&!m.unsent&&!m.unverified;
+    function paint(){
+      button.textContent=reacting.has(m.key)?'…':m.liked?'♥':'♡';
+      button.disabled=reacting.has(m.key);
+      button.title=m.liked?'좋아요 취소':'좋아요';
+      button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(m.liked));
+    }
+    paint();
+    async function toggle(){
+      if(!active()||reacting.has(m.key)||!detail)return;
+      if(detail.reason){notices.set(peer,statusText[detail.reason]);compose();return}
+      const liked=!m.liked;
+      reacting.add(m.key);paint();
+      try{
+        const result=await api('/inbox/react',requestHeaders(current().thread),{ref:m.reactionRef,liked});
+        if(!result.verified||result.liked!==liked)throw {reason:'reaction_unknown'};
+        if(active()){m.liked=liked;notices.delete(peer)}
+      }catch(e){
+        if(active())notices.set(peer,e.reason==='rejected'?'Meta 좋아요 거절 · '+(e.code||'권한 확인'):warn({reason:e.reason||'reaction_unknown'}));
+      }finally{
+        reacting.delete(m.key);
+        if(active())paint();
+        else if(peer===m.peer&&messages.has(m.key)&&!loadingDetail)openDetail(false,true);
+        compose();
+      }
+    }
+    button.onclick=e=>{if(e.detail<2)toggle()};
+    let lastTouch=0,x=0,y=0,touchTime=0;
+    bubble.ondblclick=e=>{e.preventDefault();if(Date.now()-touchTime>650)toggle()};
+    bubble.onpointerup=e=>{
+      if(e.pointerType!=='touch'||!e.isPrimary)return;
+      const now=Date.now();touchTime=now;
+      if(now-lastTouch<340&&Math.hypot(x-e.clientX,y-e.clientY)<24){toggle();lastTouch=0;return}
+      lastTouch=now;x=e.clientX;y=e.clientY;
+    };
+  }
+  if(!m.body&&m.files?.length)bubble.textContent='첨부파일';
+  if(!m.body&&!m.files?.length)bubble.textContent='본문 또는 첨부 미제공 · Instagram에서 확인하세요.';
+  for(const file of m.files||[]){
+    const label={image:'사진',audio:'음성',video:'영상',file:'파일'}[file.kind]||'첨부';
+    const button=node('button',file.ref?label+' 열기 ↗':label+' 미지원 · 원앱 확인','mediaButton');
+    button.disabled=!file.ref;
+    button.onclick=async()=>{
+      const id=peer,epoch=++mediaEpoch;
+      button.disabled=true;button.textContent='불러오는 중…';
+      try{
+        const r=await fetch(base+'/inbox/media',{headers:{...requestHeaders(current().thread),'X-Clinic-Media':file.ref},
+          cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(30000)});
+        if(!r.ok)throw {reason:(await r.json()).error};
+        const blob=await r.blob();
+        if(peer!==id||mediaEpoch!==epoch||messages.get(m.key)!==m||gone(m)||m.unsent||m.unverified)return;
+        const ext=r.headers.get('content-disposition')?.match(/attachment\.([a-z0-9]+)/)?.[1]||blob.type.split('/')[1];
+        showFile(blob,'attachment.'+ext,m.key);
+      }catch(e){if(id===peer){notices.set(id,warn({reason:e.reason||'media_unavailable'}));compose()}}
+      finally{button.disabled=false;button.textContent=label+' 열기 ↗'}
+    };
+    article.append(button);
+  }
+}
+
 function select(id){
+  closeMedia();
   if(id===peer&&loadingDetail){el('draft').focus({preventScroll:true});return}
   composing=false;peer=id;detail=null;messages.clear();notices.delete(id);
   el('inbox').classList.add('selected');el('person').textContent=name(current());
@@ -252,9 +443,12 @@ function compose(){
   const reason=detail?.until&&Date.now()>=detail.until&&!detail.reason?'expired':detail?.reason;
   const wait=busy.has(peer);
   draft.readOnly=wait;
+  showTray();
   el('send').disabled=!!(wait||composing||!detail||reason||!draft.value);
   el('copyDraft').disabled=!draft.value;
-  el('replyStatus').textContent=wait?'전송 결과를 확인하고 있습니다.':notices.get(peer)||statusText[reason]||
+  el('replyStatus').textContent=wait?'전송 결과를 확인하고 있습니다.':files.get(peer)?.unknown?'첨부 전송 미확인 · 재전송 중지, 원앱을 확인하세요.':notices.get(peer)||statusText[reason]||
+    (detail?.mediaEnabled===false?'Meta 첨부 조회 불가 · 원앱에서 확인하세요.':'')||
+    (detail?.reactionsEnabled===false?'Meta 좋아요 조회 불가 · 원앱에서 확인하세요.':'')||
     (detail?'답장 가능 · '+stamp.format(detail.until)+'까지':'원문 확인 전에는 전송할 수 없습니다.');
 }
 async function copy(value){
@@ -292,6 +486,10 @@ function menu(article,m){
 function renderMessages(scroll=false,older=false){
   const pane=el('detail'),box=el('messages'),h=pane.scrollHeight,y=pane.scrollTop;
   const bottom=h-y-pane.clientHeight<60;
+  if(viewerKey){
+    const m=messages.get(viewerKey);
+    if(!m||m.unsent||m.unverified||gone(m))closeMedia();
+  }
   box.replaceChildren();
   for(const m of [...messages.values()].sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))){
     const article=node('article','',m.direction==='out'?'out':'');
@@ -299,6 +497,7 @@ function renderMessages(scroll=false,older=false){
     if(m.unsent||m.unverified)article.classList.add('missing');
     article.append(node('time',(m.direction==='out'?'병원 발신 · ':'병원 수신 · ')+(m.removedOnly?'취소 확인 ':'')+when(m)),node('p',text(m),'bubble'));
     if(m.direction==='out'&&m.body&&!m.unsent&&!m.unverified)menu(article,m);
+    controls(article,m);
     box.append(article);
   }
   if(!box.childElementCount)box.append(node('p','표시할 메시지가 없습니다.','empty'));
@@ -474,6 +673,7 @@ for(const button of document.querySelectorAll('[data-filter]'))button.onclick=()
   renderList();
 };
 el('back').onclick=()=>{
+  closeMedia();
   const previous=peer;
   peer='';++serial;detail=null;messages.clear();el('messages').replaceChildren();
   el('draft').value='';el('compose').hidden=true;el('inbox').classList.remove('selected');renderList();
@@ -489,7 +689,7 @@ window.visualViewport?.addEventListener('resize',readVisible);
 window.addEventListener('focus',()=>{syncRemoved();readVisible()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncRemoved();refresh()}});
 setInterval(()=>{if(peer)compose();if(!loading)resolvePreviews();syncRemoved()},8000);
-setInterval(()=>{if(!document.hidden&&!loading&&!document.querySelector('.menu:not([hidden])'))refresh()},60000);
+setInterval(()=>{if(!document.hidden&&!loading&&!el('viewer').open&&!reacting.size&&!document.querySelector('.menu:not([hidden])'))refresh()},60000);
 
 const comparison=byId('comparison');
 const check=byId('check');

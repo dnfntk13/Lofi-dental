@@ -6501,7 +6501,7 @@ createServer(async (request, response) => {
       "Content-Type": contentType,
       ...(publicPath.startsWith('admin/instagram-crm.') ? {
         'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'"
       } : {}),
       ...(extension === '.html' ? { "Cache-Control": "private, no-store", "Vary": "Cookie, Authorization" } : {}),
       ...(extension === ".mp4" ? { "Accept-Ranges": "bytes", "Content-Length": String(file.length) } : {}),

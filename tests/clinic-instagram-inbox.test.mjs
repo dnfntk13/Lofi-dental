@@ -201,7 +201,7 @@ test('preview budget is shared, rejects wrong pairs and resets after a minute',a
 });
 test('admin auth gates all inbox endpoints',async()=>{
   const handler=createClinicInstagram({env:{}});
-  for(const route of ['', '/send','/read','/removed','/preview']){
+  for(const route of ['', '/send','/read','/removed','/preview','/media','/react','/attach']){
     await handler({method:'POST'},{writeHead(s){assert.equal(s,401)},end(){}},new URL(origin+'/api/admin/instagram-crm/inbox'+route),false);
   }
 });
