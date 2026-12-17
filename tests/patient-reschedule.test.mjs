@@ -54,6 +54,21 @@ test('email ownership hides other patients, imported, cancelled and past records
  for(const id of ['other','import','missing'])await assert.rejects(h.service.availability('patient@example.test',id,'2026-11-17'),{statusCode:404});
  for(const id of ['cancel','past','unlinked'])await assert.rejects(h.service.availability('patient@example.test',id,'2026-11-17'),{code:'clinic_review_required'});
 });
+test('self-service keeps the accented name but requires the exact native spelling on readback',async()=>{
+ const name='Fixtüré Patient';
+ const h=harness([{...row(),name}]);
+ await h.service.heartbeat();
+ const email=row().email;
+ await h.service.availability(email,row().id,'2026-11-17');
+ const j=await h.service.claimRead();
+ assert.equal(j.expectedWeb.name,proof().name);
+ assert.equal(j.expectedWeb.phone,row().phone);
+ assert.equal(j.dentwebReservationId,row().dentwebReservationId);
+ const payload={leaseToken:j.leaseToken,status:'completed',verification:proof(),busyIntervals:[]};
+ await assert.rejects(h.service.readResult(j.id,{...payload,verification:{...proof(),name:'Different Patient'}}),{code:'invalid_result'});
+ assert.equal((await h.service.readResult(j.id,payload)).ok,true);
+ assert.equal((await h.service.list(email)).reservations[0].name,name);
+});
 test('availability requires fresh native lease proof, filters actual occupancy, web occupancy and full duration',async()=>{
  const h=harness([row(),{...row(),id:'web-busy',date:'2026-11-17',time:'14:00',dentwebReservationId:50}]);await h.service.heartbeat();const r=await h.service.availability('patient@example.test',row().id,'2026-11-17');const j=await h.service.claimRead();
  assert.equal((await h.service.getAvailability('patient@example.test',r.readId)).status,'checking');

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { dentwebDisplayJob } from '../lib/dentweb-display-name.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
@@ -30,7 +31,7 @@ test('public request queues email provisional then upgrades the same linked rese
   let saved;
   const collection={findOne:async()=>structuredClone(saved), replaceOne:async (_,record)=>{saved=record;return {matchedCount:1};},
     findOneAndUpdate:async()=>saved};
-  const context=vm.createContext({assertReservationWindowAllowed,console,process:{env:{}},autoQueueDentweb,assertDentwebJobIdentity,provisionalConflict,
+  const context=vm.createContext({dentwebDisplayJob,assertReservationWindowAllowed,console,process:{env:{}},autoQueueDentweb,assertDentwebJobIdentity,provisionalConflict,
     getJsonBody:async r=>r.body, readInbox:async()=>saved?[structuredClone(saved)]:[], getInboxCollection:async()=>collection,
     addInboxRecord:async r=>{Object.assign(r,autoQueueDentweb(r,{date:r.date,time:r.time}));saved={...r};},
     normalizeReservationDate:x=>x,normalizeReservationTime:x=>x,
@@ -61,23 +62,34 @@ test('public request queues email provisional then upgrades the same linked rese
   const prepared=prepareDentwebIdentity(initial.body.job);
   assert.equal(prepared.provisional,true);assert.equal(prepared.phone,'');
   saved={...saved,dentwebSyncStatus:'completed',dentwebReservationId:123};
-  assert.equal((await call(reply,'/api/patient-reply',{id,name:'Case Patient'})).status,200);
+  const submittedName='Casé Paṫient';
+  assert.equal((await call(reply,'/api/patient-reply',{id,name:submittedName})).status,200);
   assert.equal(saved.dentwebSyncStatus,'pending');
   const emailOnly=prepareDentwebIdentity((await call(job,'/api/admin/dentweb/jobs/next',{},'GET')).body.job);
   assert.equal(emailOnly.name,'Case Patient');
+  assert.equal(saved.name,submittedName);
   assert.equal(emailOnly.phone,'');
   assert.equal(emailOnly.identityMarker,prepared.identityMarker);
   assert.equal(emailOnly.dentwebReservationId,123);
   saved={...saved,dentwebSyncStatus:'completed'};
   // The same public reply path that previously left the premature failure stuck.
-  assert.equal((await call(reply,'/api/patient-reply',{id,name:'Case Patient',phone:'+12025550123'})).status,200);
+  assert.equal((await call(reply,'/api/patient-reply',{id,name:submittedName,phone:'+12025550123'})).status,200);
   assert.equal(saved.id,id);assert.equal(saved.dentwebSyncStatus,'pending');
   assert.equal(saved.dentwebReservationId,123);
   const queuedAt=saved.dentwebQueuedAt;
-  await call(reply,'/api/patient-reply',{id,name:'Case Patient',phone:'+12025550123'});
+  await call(reply,'/api/patient-reply',{id,name:submittedName,phone:'+12025550123'});
   assert.equal(saved.dentwebQueuedAt,queuedAt);
   const handed=await call(job,'/api/admin/dentweb/jobs/next',{},'GET');
   assert.equal(handed.body.job.name,'Case Patient');assert.equal(handed.body.job.phone,'+12025550123');
+  assert.equal(saved.name,submittedName);
+  assert.equal(prepareDentwebIdentity(handed.body.job).identityMarker,prepared.identityMarker);
+  saved={...saved,dentwebAction:'cancel'};
+  const cancellation=(await call(job,'/api/admin/dentweb/jobs/next',{},'GET')).body.job;
+  assert.equal(cancellation.name,'Case Patient');
+  assert.equal(cancellation.dentwebReservationId,123);
+  assert.equal(cancellation.action,'cancel');
+  assert.equal(saved.name,submittedName);
+  delete saved.dentwebAction;
   saved={...saved,name:'',phone:''};
   const empty=await call(job,'/api/admin/dentweb/jobs/next',{},'GET');
   assert.equal(empty.body.job.name,'');assert.equal(empty.body.job.phone,'');

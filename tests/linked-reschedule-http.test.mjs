@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { dentwebDisplayJob } from '../lib/dentweb-display-name.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
@@ -35,7 +36,7 @@ function harness() {
       Object.assign(row,update.$set); return structuredClone(row);
     },
   };
-  const context=vm.createContext({process:{env},console:{error(){}},queueLinkedReschedule,assertRescheduleCallback,provisionalConflict,
+  const context=vm.createContext({dentwebDisplayJob,process:{env},console:{error(){}},queueLinkedReschedule,assertRescheduleCallback,provisionalConflict,
     reservationOperations:{assertIdle:async()=>{}},
     readInbox:async()=>[structuredClone(row)],
     getJsonBody:async r=>r.body,getInboxCollection:async()=>mongo?collection:null,

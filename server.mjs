@@ -33,6 +33,7 @@ import { instagramBookingRules, validatedInstagramExtraction, currentKoreanClock
 import { autoQueueDentweb } from "./lib/dentweb-auto-queue.mjs";
 import { assertDentwebJobIdentity, adminContactFields } from "./lib/dentweb-job-identity.mjs";
 import { linkedSpelling, spellingRecoveryFilter } from "./lib/dentweb-linked-spelling.mjs";
+import { dentwebDisplayJob } from "./lib/dentweb-display-name.mjs";
 import { validateSharedPhoneIdentity } from './lib/dentweb-shared-phone.mjs';
 import { provisionalConflict, supersedeProvisional } from "./lib/dentweb-provisional.mjs";
 import { queueCancellation, isCancelledReservation } from "./lib/reservation-cancellation.mjs";
@@ -5442,7 +5443,7 @@ createServer(async (request, response) => {
   if (pathname === "/api/admin/dentweb/capabilities" && request.method === "GET") {
     if (!adminAuthorized) { requestAuth(response); return; }
     response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    response.end(JSON.stringify({ identityReadinessVersion: 3, namedContactBookingSupported: true, provisionalBookingSupported: true, provisionalDuplicateResolution: true, sharedPhoneIdentityVersion: 1, linkedSpellingRecoveryVersion: 1 }));
+    response.end(JSON.stringify({ identityReadinessVersion: 3, namedContactBookingSupported: true, provisionalBookingSupported: true, provisionalDuplicateResolution: true, sharedPhoneIdentityVersion: 1, linkedSpellingRecoveryVersion: 1, latinDisplayNameVersion: 1 }));
     return;
   }
 
@@ -5535,7 +5536,7 @@ createServer(async (request, response) => {
       response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({
         ok: true,
-        job: record ? {
+        job: record ? dentwebDisplayJob({
           id: record.id,
           date: record.date,
           time: record.time,
@@ -5552,7 +5553,7 @@ createServer(async (request, response) => {
           action: record.dentwebAction || "upsert",
           reschedule: record.dentwebReschedule,
           ...spelling,
-        } : null,
+        }) : null,
       }));
     } catch (error) {
       console.error("Failed to claim Dentweb job", error);

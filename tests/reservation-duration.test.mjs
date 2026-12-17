@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { dentwebDisplayJob } from '../lib/dentweb-display-name.mjs';
 import assert from 'node:assert/strict';
 import { reservationDuration } from '../lib/reservation-duration.mjs';
 import { autoQueueDentweb } from '../lib/dentweb-auto-queue.mjs';
@@ -23,7 +24,7 @@ test('HTTP create/update and job handoff retain minutes, omission and linked ID'
     replaceOne: async (_, record) => { saved = record; return { matchedCount: 1 }; },
     findOneAndUpdate: async () => saved,
   };
-  const context = vm.createContext({assertReservationWindowAllowed, reservationOperations:{assertIdle:async()=>{}}, reservationDuration, autoQueueDentweb, provisionalConflict, readInbox:async()=>[saved], console, process: { env: {} },
+  const context = vm.createContext({dentwebDisplayJob,assertReservationWindowAllowed, reservationOperations:{assertIdle:async()=>{}}, reservationDuration, autoQueueDentweb, provisionalConflict, readInbox:async()=>[saved], console, process: { env: {} },
     getJsonBody: async r => r.body, getInboxCollection: async () => collection,
     addInboxRecord: async r => { saved = {...r}; }, getPatientThreadEmail: () => 'test',
     saveOrUpdateEmailThread: async () => {}, saveOrUpdatePatient: async () => {},
