@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { fees, questions, reviewed, rootCanal } from '../content/public-prices.mjs';
+import { fees, questions, reviewed } from '../content/public-prices.mjs';
 
 const origin = 'https://lofiesthetic.com';
 const paths = { en: '/price-guide.html', ko: '/price-guide-ko.html' };
@@ -7,10 +7,10 @@ const clinic = { '@id': origin + '/#clinic' };
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const copy = {
   en: {
-    modified: '2026-12-14', brand: 'lofi esthetic dentistry', title: 'Dental treatment prices in Seoul', home: 'Home', homePath: '/', switch: '한국어',
+    brand: 'lofi esthetic dentistry', title: 'Dental treatment prices in Seoul', home: 'Home', homePath: '/', switch: '한국어',
     intro: 'Compare teeth whitening prices per 15-minute cycle and veneer prices per tooth at lofi esthetic dentistry in Seoul, with examples and fees by insurance status.',
-    table: 'Treatment fees', treatment: 'Treatment', insured: 'With active KNHI', uninsured: 'Without Korean National Health Insurance', date: 'Fees reviewed', money: 'Korean won (KRW)',
-    conditions: 'Fees are in Korean won. Active Korean National Health Insurance enrollment does not mean all listed services are insured. Your clinic estimate confirms eligible coverage, included treatment, any additional procedures and applicable taxes. We waive the 10% VAT for whitening.',
+    table: 'Treatment fees', treatment: 'Treatment', insured: 'With NHIS', uninsured: 'Without NHIS', date: 'Fees reviewed', money: 'Korean won (KRW)',
+    conditions: 'Fees are in Korean won. Active Korean National Health Insurance (NHIS) enrollment does not mean all listed services are insured. Your clinic estimate confirms eligible coverage, included treatment, any additional procedures and applicable taxes. We waive the 10% VAT for whitening.',
     more: 'Fees and what they include', book: 'Request a consultation', bookPath: '/reservation/', skip: 'Skip to prices',
     related: [['Checkup and cleaning', '/english-dentist-seoul.html#checkup-cleaning'], ['Dental implants', '/dental-implants-seoul.html'], ['Veneer materials', '/lofi-lab-en.html'], ['Veneers and existing crowns', '/veneers-consultation-seoul.html'], ['Teeth whitening', '/teeth-whitening-seoul.html']]
   },
@@ -27,10 +27,10 @@ const copy = {
 function englishPriceSummary() {
   const won = n => '₩' + n.toLocaleString('en-US');
   const [[cycle]] = fees.find(f => f.id === 'whitening').prices;
-  const [withInsurance, withoutInsurance] = fees.find(f => f.id === 'veneers').prices.map(pair => pair.map(won).join('–'));
+  const veneer = fees.find(f => f.id === 'veneers').prices[0].map(won).join('–');
   return `<div class="price-summary">
 <section><h2>Teeth whitening</h2><p><strong>${won(cycle)} per 15-minute cycle</strong> with or without Korean National Health Insurance. Two cycles cost ${won(cycle * 2)}. We waive the 10% VAT for whitening.</p><a href="#price-inclusions">See totals for 2–4 cycles</a></section>
-<section><h2>Veneers</h2><p><strong>${withInsurance} per tooth</strong> with active Korean National Health Insurance, or <strong>${withoutInsurance} per tooth</strong> without it. Fees vary by material. Check coverage separately.</p><a href="#veneer-prices">Check material and quote details</a></section>
+<section><h2>Veneers</h2><p><strong>${veneer} per tooth</strong> with or without Korean National Health Insurance. Fees vary by material. Check coverage separately.</p><a href="#veneer-prices">Check material and quote details</a></section>
 </div>`;
 }
 
@@ -39,40 +39,30 @@ for (const [lang, t] of Object.entries(copy)) {
   const alternate = i === 0 ? 'ko' : 'en';
   const url = origin + paths[lang];
   const offers = fees.flatMap(fee => fee.prices.map(([low, high], j) => {
-    const enrollment = i === 0 ? ['with active KNHI', 'without KNHI'][j] : [t.insured,t.uninsured][j];
+    const enrollment = i === 0 ? ['with active NHIS', 'without NHIS'][j] : [t.insured,t.uninsured][j];
     return {
       '@type': 'Offer', '@id': url + '#' + fee.id + (j === 0 ? '-with-knhi' : '-without-knhi'),
-      name: fee.names[i] + ' — ' + enrollment, url: url + '#prices', description: t.conditions, offeredBy: clinic,
+      name: fee.names[i] + ' — ' + enrollment, url: url + '#' + fee.id, description: t.conditions, offeredBy: clinic,
       itemOffered: { '@type': 'Service', identifier: fee.id, name: fee.names[i], description: fee.unit[i], provider: clinic },
-      priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
+      priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(fee.approximate?.[j] ? {name: i === 0 ? 'Approximate fee' : '예상 비용'} : {}), ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
     };
   }));
-  const [low, high] = rootCanal.range;
-  const range = lang === 'ko'
-    ? `${low / 10000}만~${high / 10000}만 원`
-    : `₩${low.toLocaleString('en-US')}–₩${high.toLocaleString('en-US')}`;
-  offers.push({
-    '@type': 'Offer', '@id': url + '#root-canal-offer', url: url + '#root-canal',
-    name: rootCanal.names[i], description: rootCanal.unit[i], offeredBy: clinic,
-    itemOffered: { '@type': 'Service', identifier: rootCanal.id, name: rootCanal.names[i], description: rootCanal.unit[i], provider: clinic },
-    priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', minPrice: low, maxPrice: high, description: rootCanal.unit[i] }
-  });
   const schema = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: t.modified ?? reviewed, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
+    { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: reviewed, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
     { '@type': 'Dentist', ...clinic, name: t.brand, url: origin, address: { '@type': 'PostalAddress', streetAddress: '3F, 49 Apgujeong-ro 28-gil', addressLocality: 'Gangnam-gu', addressRegion: 'Seoul', addressCountry: 'KR' }, hasOfferCatalog: { '@id': url + '#price-catalog' } },
     { '@type': 'OfferCatalog', '@id': url + '#price-catalog', name: t.table, description: t.conditions, numberOfItems: offers.length, itemListElement: offers },
     { '@type': 'FAQPage', '@id': url + '#price-questions', inLanguage: lang, mainEntity: questions.map(q => ({ '@type': 'Question', '@id': url + '#' + q.id, name: q[lang][0], acceptedAnswer: { '@type': 'Answer', text: q[lang][1] } })) }
   ] };
   const rows = fees.map(fee => {
-    const columns = fee.prices.map(range => '<td>' + range.map(n => '<span>₩' + n.toLocaleString('en-US') + '</span>').join('–<wbr>') + '</td>').join('');
-    return '<tr><th scope="row">' + escape(fee.names[i]) + '<small>' + escape(fee.unit[i]) + '</small></th>' + columns + '</tr>';
+    const columns = fee.prices.map((range, j) => '<td>' + (fee.approximate?.[j] ? (i === 0 ? 'Around ' : '약 ') : '') + range.map(n => '<span>₩' + n.toLocaleString('en-US') + '</span>').join('–<wbr>') + '</td>').join('');
+    return '<tr id="' + fee.id + '"><th scope="row">' + escape(fee.names[i]) + '<small>' + escape(fee.unit[i]) + '</small></th>' + columns + '</tr>';
   });
   const html = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t.title} | ${t.brand}</title><meta name="description" content="${t.intro}"><meta name="robots" content="index, follow">
 <link rel="canonical" href="${url}"><link rel="alternate" hreflang="en" href="${origin + paths.en}"><link rel="alternate" hreflang="ko" href="${origin + paths.ko}"><link rel="alternate" hreflang="x-default" href="${origin + paths.en}">
 <meta property="og:title" content="${t.title} | ${t.brand}"><meta property="og:description" content="${t.intro}"><meta property="og:url" content="${url}"><meta property="og:type" content="website">
-<link rel="stylesheet" href="/assets/price-guide.css?v=${lang === 'en' ? '20261214' : '20261203b'}"><script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>
+<link rel="stylesheet" href="/assets/price-guide.css?v=${reviewed.replaceAll('-', '')}"><script type="application/ld+json">${JSON.stringify(schema).replaceAll('<','\\u003c')}</script>
 </head><body><a class="skip-link" href="#prices">${t.skip}</a><div class="price-page">
 <header class="price-header"><a href="${t.homePath}"><img src="/assets/lofi-logo-violet.png" alt="${t.brand}" width="160" height="80"></a><nav><a href="${t.homePath}">${t.home}</a><a href="${paths[alternate]}" lang="${alternate}">${t.switch}</a><a href="${t.bookPath}">${t.book}</a></nav></header>
 <main><section class="price-intro"><h1>${t.title}</h1>${lang === 'en' ? '<p class="intro-copy">lofi esthetic dentistry · Apgujeong, Gangnam</p>' : ''}${lang === 'en' ? englishPriceSummary() : `<p class="intro-copy">${t.intro}</p>`}<div class="price-meta"><span>${t.money}</span><span>${t.date} <time datetime="${reviewed}">${reviewed}</time></span></div></section>
@@ -80,7 +70,7 @@ for (const [lang, t] of Object.entries(copy)) {
 <div class="price-table-wrap"><table aria-describedby="price-notes"><caption>${t.table}</caption><thead><tr><th scope="col">${t.treatment}</th><th scope="col">${t.insured}</th><th scope="col">${t.uninsured}</th></tr></thead><tbody>
 ${rows.join('\n')}
 </tbody></table></div>
-<section id="root-canal" class="root-canal-fee"><h3>${escape(rootCanal.names[i])} <span>${range}</span></h3><p>${escape(rootCanal.unit[i])}</p></section></section>
+</section>
 <section class="price-faq" id="price-questions"><h2>${t.more}</h2>
 ${questions.map(q => `<details id="${q.id}"${['pinhole-prices','price-inclusions'].includes(q.id) || (lang === 'en' && q.id === 'veneer-prices') ? ' open' : ''}><summary>${escape(q[lang][0])}</summary><p>${escape(q[lang][1])}</p></details>`).join('\n')}
 <p class="price-guide-links">${t.related.map(([label,path]) => `<a href="${path}">${label}</a>`).join(' · ')}</p></section>

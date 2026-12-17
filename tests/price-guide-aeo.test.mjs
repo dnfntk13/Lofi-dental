@@ -12,20 +12,20 @@ const catalog = graph.find(item => item['@type'] === 'OfferCatalog');
 test('all approved insurance-specific prices remain exact, without invented units or taxes', () => {
   const expected = [
     [[26000],[80000]], [[120000],[120000]],
-    [[100000,150000],[100000,150000]], [[400000,500000],[600000,700000]],
-    [[200000,450000],[400000,700000]], [[700000,900000],[1000000,1500000]],
-    [[20000],[80000,100000]]
+    [[100000,150000],[100000,150000]], [[400000,500000],[400000,500000]],
+    [[200000,450000],[200000,450000]], [[700000,900000],[700000,900000]],
+    [[20000],[80000,100000]], [[80000],[300000]]
   ].flat();
-  assert.equal(catalog.itemListElement.length, 15);
-  assert.equal(new Set(catalog.itemListElement.map(offer => offer['@id'])).size, 15);
-  catalog.itemListElement.filter(o => o.itemOffered.identifier !== 'root-canal').forEach((offer, index) => {
+  assert.equal(catalog.itemListElement.length, 16);
+  assert.equal(new Set(catalog.itemListElement.map(offer => offer['@id'])).size, 16);
+  catalog.itemListElement.forEach((offer, index) => {
     const price = offer.priceSpecification;
     assert.deepEqual(price.price === undefined ? [price.minPrice,price.maxPrice] : [price.price], expected[index]);
     assert.equal(price.priceCurrency, 'KRW');
     assert.equal(price.valueAddedTaxIncluded, undefined);
-    assert.match(offer.name, index % 2 === 0 ? /with active KNHI/ : /without KNHI/);
+    assert.match(offer.name, index % 2 === 0 ? /with active NHIS/ : /without NHIS/);
     assert.match(offer.description, /does not mean all listed services are insured/);
-    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth · estimate'];
+    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth · estimate','Per tooth for the full course of treatment'];
     assert.equal(offer.itemOffered.description, units[Math.floor(index / 2)]);
   });
 });
@@ -47,7 +47,7 @@ test('English price guide is directly indexable with consistent canonical and di
   assert.doesNotMatch(html, /http-equiv="refresh"|noindex/);
   assert.equal((html.match(/<h1\b/g) || []).length, 1);
   assert.match(html, /rel="canonical" href="https:\/\/lofiesthetic.com\/price-guide.html"/);
-  assert.match(html, /<time datetime="2026-12-03">/); // Price review date is preserved.
+  assert.match(html, /<time datetime="2026-12-17">/);
   for (const page of ['dental-implants-seoul.html','teeth-whitening-seoul.html','smile-makeover-seoul.html']) {
     assert.match(fs.readFileSync(new URL(page, root), 'utf8'), /href="\/price-guide.html"/);
   }
@@ -68,16 +68,48 @@ test('English whitening examples and veneer fees are visible and match the linke
     assert.ok(page.includes('per 15-minute cycle'));
     assert.ok(page.includes('waive the 10% VAT for whitening'));
   }
-  for (const range of ['₩200,000–₩450,000 per tooth', '₩400,000–₩700,000 per tooth']) {
+  for (const range of ['₩200,000–₩450,000 per tooth']) {
     assert.ok(summary.includes(range));
     assert.ok(veneers.includes(range));
   }
   for (const page of [html.slice(html.indexOf('<main>')), veneers]) {
     assert.match(page, /Rosetta[^<]*₩300,000 per tooth/);
-    assert.ok(page.includes('visiting from abroad'));
+    assert.ok(page.includes('with or without Korean National Health Insurance'));
+    assert.doesNotMatch(page, /₩400,000–₩700,000|visiting from abroad/);
   }
   assert.ok(whitening.includes('href="/price-guide.html#price-inclusions"'));
   assert.ok(veneers.includes('href="/price-guide.html#veneer-prices"'));
   const date = graph.find(item => item['@type'] === 'WebPage').dateModified;
   assert.ok(read('sitemap.xml').includes('price-guide.html</loc><lastmod>' + date + '</lastmod>'));
+});
+
+test('both tables and their structured fees agree for each treatment and insurance column', () => {
+  for (const lang of ['en', 'ko']) {
+    const page = lang === 'en' ? html : fs.readFileSync(new URL('price-guide-ko.html', root), 'utf8');
+    const data = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+    const offers = data.find(x => x['@type'] === 'OfferCatalog').itemListElement;
+    const rows = [...page.matchAll(/<tr id="([^"]+)">(.+?)<\/tr>/g)];
+    assert.equal(rows.length, 8);
+    assert.equal(offers.length, 16);
+    assert.doesNotMatch(page, /root-canal-fee|root-canal-offer|240,000–₩500,000|24만~50만/);
+    for (const [, id, row] of rows) {
+      const columns = [...row.matchAll(/<td>(.*?)<\/td>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+      assert.equal(columns.length, 2);
+      const pair = offers.filter(x => x.itemOffered.identifier === id);
+      assert.equal(pair.length, 2);
+      const expected = catalog.itemListElement.filter(x => x.itemOffered.identifier === id);
+      for (const [j, offer] of pair.entries()) {
+        const spec = offer.priceSpecification;
+        const amountsFor = p => p.price === undefined ? [p.minPrice, p.maxPrice] : [p.price];
+        const amounts = amountsFor(spec);
+        assert.deepEqual(amounts, amountsFor(expected[j].priceSpecification));
+        assert.equal(spec.priceCurrency, 'KRW');
+        assert.equal(!!spec.name, id === 'root-canal' && j === 0);
+        const prefix = id === 'root-canal' && j === 0 ? (lang === 'en' ? 'Around ' : '약 ') : '';
+        assert.equal(columns[j], prefix + amounts.map(n => '₩' + n.toLocaleString('en-US')).join('–'));
+        assert.ok(offer.url.endsWith('#' + id));
+        assert.ok(row.includes(offer.itemOffered.description));
+      }
+    }
+  }
 });

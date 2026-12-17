@@ -47,7 +47,7 @@
               "description": "Compare implant price columns",
               "prompt": "Compare Lofi implant prices with and without KNHI.",
               "tools_triggered": "get_dental_prices",
-              "expected_behavior": "Return KRW 700,000–900,000 per tooth with active KNHI and KRW 1,000,000–1,500,000 without KNHI, with the published conditions and source. Do not imply every implant is covered by insurance."
+              "expected_behavior": "Return KRW 700,000–900,000 per tooth with or without NHIS, with the published conditions and source. Do not imply every implant is covered by insurance."
             },
             {
               "description": "Read whitening fees without inventing a package unit",
