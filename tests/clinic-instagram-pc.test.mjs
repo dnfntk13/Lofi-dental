@@ -650,3 +650,90 @@ test('booking and location together, and an insurance follow-up only with the co
     assert(!(await wideFixture(turns).query()).events[0].wideCandidate);
   }
 });
+
+
+test('reason codes explain a delta without exposing noncandidate text or changing the review key',async()=>{
+  for(const [texts,opts,expected] of [
+    [['Opening hours?'],{},'candidate'],[[question],{},'candidate'],
+    [['How do I book?'],{noName:true},'profile'],[['Location?'],{flags:{blocked:true}},'contact'],
+    [['Hello, help me with my case'],{},'no_match'],[['How much does it cost?'],{},'ambiguous'],
+    [['Location?'],{source:{userTextVerified:false}},'unverified'],
+    [['Location?'],{page:true},'coverage'],[['Location?'],{flags:{attemptAt:new Date(start-9000)}},'prior'],
+    [['Where?',{out:'Custom'},'Location?'],{},'history']
+  ]){
+    const f=wideFixture(texts,opts);
+    const e=(await f.query()).events[0];
+    assert.equal(e.templateReason,expected);
+    if(expected!=='candidate')assert(!e.templateId&&!e.inboundTexts&&!e.text&&!e.displayName);
+    const review=(await f.call('changes',null,{'x-clinic-review':e.reviewRef})).data.events[0];
+    assert.equal(review.version,e.version);
+    assert(!review.templateReason&&!review.templateId);
+    assert.equal(f.posts(),0);
+  }
+});
+test('latest, time of day, age and unsupported are diagnostic only and do not trigger provider requests',async()=>{
+  const a=wideFixture(['Hi','Location?']);
+  const page=await a.query();
+  assert.deepEqual(page.events.map(e=>e.templateReason),['candidate','not_latest']);
+  assert.equal(a.reads(),2);
+  const f=wideFixture(['Opening hours?']);
+  f.list[0].is_unsupported=true;
+  assert.equal((await f.query()).events[0].templateReason,'unsupported');
+  assert.equal(f.reads(),1);
+  const b=fixture({text:'Location?'});
+  b.advance(300000);
+  assert.equal((await b.changes()).templateReason,'expired');
+  const g=fixture({text:'Location?'});
+  g.advance(10*3600000);
+  g.thread.updated_time=g.list[0].created_time=iso(start+10*3600000-10000);
+  assert.equal((await g.changes()).templateReason,'outside_hours');
+  assert.equal(g.reads(),1);
+  assert(g.posts()===0&&f.posts()===0&&a.posts()===0);
+});
+test('latest scoped profile and prior outbound proof use exact UTF-8 without expanding the history',async()=>{
+  const text='  Héllo! \n안녕하세요 👋  ';
+  for(const limited of [true,false]){
+    const paths=[];
+    const c=await historyCase(f=>{f.list[1].message=text;if(!limited)f.list.length=4},
+      {onRead:path=>paths.push(path)});
+    assert.deepEqual(paths,['/111/conversations','/thread','/222']);
+    assert(c.profileVerified&&c.priorOutboundVerified);
+    assert.equal(c.priorOutboundAt,iso(start-20000));
+    assert.equal(c.priorOutboundHash,hash(text));
+    assert.equal(c.history.at(-1).text,text);
+    assert.equal(c.currentTextVerified,limited);
+    assert.equal(c.complete,!limited);
+    assert.equal(c.history.length,limited?5:3);
+    assert(!c.replyEnabled);
+  }
+});
+test('an ambiguous or missing predecessor, unconfirmed send or mismatched receipt never yields outbound proof',async()=>{
+  for(const change of [
+    f=>{f.list[1].is_deleted=true},f=>{f.list[1].is_unsupported=true},
+    f=>{f.list[1].attachments={data:[{}]}},f=>{f.list[1].message=''},
+    f=>{f.list[1]=msg('new','More',false,start-13000)},
+    f=>{f.list[1].created_time=iso(start-10000)},f=>{f.list[1].created_time=iso(start-19500);f.list[2].created_time=iso(start-20000)},
+    (f,o)=>{o.flags.nativeReply=hash(account+':prior2')},
+    (f,o)=>{o.flags.pending='sending'},(f,o)=>{o.flags.attemptAt=new Date(start-15000)},
+    (f,o)=>{o.flags.attemptAt=new Date(start-24000);o.flags.receipt={at:new Date(start-21000),key:hash(account+':prior2')}},
+    (f,o)=>{o.unsigned=true},(f,o)=>{o.local.blocked=true},(f,o)=>{o.local.latest=null}
+  ]){
+    const c=await historyCase(change);
+    assert.equal(c.priorOutboundVerified,false,String(change));
+    assert(!('priorOutboundAt' in c)&&!('priorOutboundHash' in c));
+  }
+});
+test('missing or noncurrent profile is never attested; standalone profile does not imply a reply',async()=>{
+  for(const change of [
+    (f,o)=>{o.noName=true},f=>{f.list[0].is_deleted=true},
+    f=>{f.list[0].message='edited'},f=>{f.list.shift()},
+    f=>{f.list.unshift(msg('later','new',false,start-5000));f.thread.updated_time=f.list[0].created_time}
+  ]){
+    const c=await historyCase(change);
+    assert.equal(c.profileVerified,false);
+    assert.equal(c.priorOutboundVerified,false);
+  }
+  const f=fixture({text:'Hello'}),c=(await f.call('context',targetOf(await f.changes()))).data;
+  assert(c.profileVerified&&!c.priorOutboundVerified);
+  assert.equal(f.posts(),0);
+});
