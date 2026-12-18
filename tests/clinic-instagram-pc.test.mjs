@@ -50,7 +50,7 @@ function fixture(opts={}){
       posts++;
       assert.equal(url,'https://fixture.invalid/111/messages');
       const data=JSON.parse(request.body);assert.equal(data.recipient.id,other);
-      assert.equal(data.message.text,opts.reply||'Dental implants are 700,000 won per tooth.');
+      assert.equal(data.message.text,opts.reply||'Dental implants are 700,000 won per tooth.\n\nWhat are your dental concerns?');
       if(opts.timeout)throw Error();
       const row=msg('sent',opts.wrong?'different':data.message.text,true,clock);
       if(opts.revoked)row.is_deleted=true;
@@ -61,8 +61,8 @@ function fixture(opts={}){
     headers:{authorization:'Bearer '+key,'content-type':'application/json',...headers}},
     new URL('https://fixture.invalid/api/instagram-pc/'+path),(code,r)=>({code,...r}));
   const changes=async()=> (await call('changes')).data.events[0];
-  const claim=async (e)=> (await call('claim',{messageId:e.id,version:e.version,threadId:e.threadId,reviewRef:e.reviewRef})).data;
-  const complete=async (c,action='reply',extra={})=>call('complete',{messageId:c.id,claimToken:c.claimToken,action,...extra});
+  const claim=async e=>(await startClaim({call},e,policy(e.templateId||'lofi_implant'))).data;
+  const complete=async (c,action='reply',extra={})=>call('complete',{messageId:c.id,claimToken:c.claimToken,action,...policy(c.templateId),...extra});
   return {call,changes,claim,complete,list,thread,posts:()=>posts,reads:()=>reads,advance:ms=>{clock+=ms}};
 }
 test('PC only accepts dedicated bearer, no web login, arbitrary body or other routes',async()=>{
@@ -125,7 +125,7 @@ test('only signed fresh first contact, exact profile and allowed questions may c
   const k=fixture();k.thread.participants={data:[clinic,{id:'444'}]};assert(!(await k.changes()).templateId);
 });
 test('template reply requires fresh claim and readback and cannot replay',async()=>{
-  for(const o of [{},{text:'Where are you located?',reply:'lofi esthetic dentistry is on the 3rd floor at 49 Apgujeong-ro 28-gil, Gangnam-gu, Seoul.\n\nNaver Map: https://naver.me/GlRG56vU'}]){
+  for(const o of [{},{text:'Where are you located?',reply:'lofi esthetic dentistry is on the 3rd floor at 49 Apgujeong-ro 28-gil, Gangnam-gu, Seoul.\n\nNaver Map: https://naver.me/GlRG56vU\n\nWhat are your dental concerns?'}]){
     const f=fixture(o),e=await f.changes(),c=await f.claim(e);assert(c&&c.firstContact&&c.text&&c.contactAllowed);
     assert.equal(c.version,e.version);assert.equal(f.posts(),0);
     assert.equal((await f.complete(c,'reply',{text:'arbitrary'})).code,400);
@@ -147,7 +147,7 @@ test('post-claim reply, skip, stale, timeout and mismatched readback are never v
 
 import {answers} from '../lib/clinic-instagram-questions.mjs';
 import {verifiedSource} from '../lib/clinic-instagram.mjs';
-const policy=(templateId,mode='OFF')=>({templateId,mode,activatedAt:iso(start-60000)});
+const policy=(templateId,mode='OFF')=>({templateId,mode,firstQuestion:true,activatedAt:iso(start-60000)});
 const startClaim=(f,e,params)=>f.call('claim',{messageId:e.id,threadId:e.threadId,reviewRef:e.reviewRef,version:e.version,...params});
 test('signed website messages reject ads-as-content, reactions, echoes and compound events',()=>{
   const text={text:question};
@@ -164,7 +164,12 @@ test('approved exact first contacts use fixed text and checked receipts only',as
     const generic=id==='lofi_meta'||text==='How much does it cost?';
     if(generic)assert(!(await fixture({text}).changes()).templateId);
     const source=generic?{adTopicVerified:true,adTopic:'general'}:{};
-    const f=fixture({text,reply:row.reply,source}),e=await f.changes();
+    const suffix='What are your dental concerns?';
+    const reply=id==='lofi_meta'?row.reply:id==='lofi_cost'?
+      'Checkup and cleaning are 26,000 won with insurance.\n\nWhat are your dental concerns?':
+      row.reply+'\n\n'+suffix;
+    assert(reply.endsWith(suffix));assert.equal(reply.split(suffix).length,2);
+    const f=fixture({text,reply,source}),e=await f.changes();
     assert.equal(e.templateId,id);assert(e.userTextVerified);
     const p=policy(id);
     const c=(await startClaim(f,e,p)).data;assert(c?.userTextVerified&&c.firstContact&&c.externalChecked);
@@ -174,7 +179,7 @@ test('approved exact first contacts use fixed text and checked receipts only',as
 });
 test('activatedAt and mode are bound to claim, no legacy extension, no guessing topics',async()=>{
   const text='How much is whitening?',f=fixture({text}),e=await f.changes(),p=policy(e.templateId,'ON');
-  assert.equal(await f.claim(e),null);
+  assert.equal((await startClaim(f,e,{})).code,400);
   assert.equal((await startClaim(f,e,{...p,activatedAt:e.receivedAt})).data,null);
   assert.equal((await startClaim(f,e,{...p,templateId:'lofi_implant'})).data,null);
   assert.equal((await startClaim(f,e,{templateId:p.templateId})).code,400);
@@ -356,4 +361,30 @@ test('any additional gap prevents the history exception',async()=>{
     assert.equal(c.currentTextVerified,false,String(change));
     assert.equal(c.contextId,null);
   }
+});
+
+test('only the new first-question contract can claim or complete, even for an old template',async()=>{
+  const f=fixture(),page=(await f.call('changes')).data,e=page.events[0],p=policy(e.templateId);
+  assert.equal(page.firstQuestionEnabled,true);
+  assert.equal((await f.call('status')).data.firstQuestionEnabled,true);
+  const {firstQuestion,...old}=p;
+  const invalid=[{},old,{...old,firstQuestion:false},{...old,firstQuestion:'true'},{firstQuestion}];
+  for(const args of invalid)assert.equal((await startClaim(f,e,args)).code,400);
+  const c=(await startClaim(f,e,p)).data;
+  for(const args of invalid){
+    const r=await f.call('complete',{messageId:e.id,claimToken:c.claimToken,action:'reply',...args});
+    assert.equal(r.code,400);
+  }
+  assert.equal(f.posts(),0);
+  assert.deepEqual((await f.complete(c)).data,{status:'sent',verified:true});
+  assert.equal(f.posts(),1);
+});
+test('verified whitening referral uses the updated first reply; later messages cannot claim',async()=>{
+  const source={adTopicVerified:true,adTopic:'whitening'};
+  const f=fixture({text:'Can I get more info on this?',source,
+    reply:answers.lofi_whitening.reply+'\n\nWhat are your dental concerns?'});
+  const e=await f.changes(),c=await f.claim(e);
+  assert.equal(c.templateId,'lofi_whitening');
+  assert.deepEqual((await f.complete(c)).data,{status:'sent',verified:true});
+  assert.equal(await f.claim(e),null);assert.equal(f.posts(),1);
 });
