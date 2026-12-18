@@ -297,3 +297,63 @@ test('masked history and provider failure cannot restore text or imply no new me
   assert.deepEqual(failure,{code:503,success:false,error:'unavailable'});
   assert.equal(f.posts(),0);
 });
+
+async function historyCase(change=()=>{},options={}){
+  const at=new Date(start-10000),opts={text:'New question',flags:{lastSigned:at},
+    local:{latest:{_id:hash(account+':a'),at},blocked:false}};
+  Object.assign(opts,options);
+  const f=fixture(opts);
+  for(let i=0;i<6;i++)f.list.push(msg('prior'+i,'Previous',i%2===0,start-20000-i*1000));
+  const row=targetOf(await f.changes());
+  change(f,opts);
+  const res=await f.call('context',row);
+  assert.equal(res.code,200);assert.equal(f.posts(),0);
+  assert.equal(res.data.replyEnabled,false);
+  return res.data;
+}
+test('only older history omitted: latest verified text for manual review, no reply capability',async()=>{
+  for(const change of [()=>{}, f=>{
+    f.list.length=3;f.thread.messages.paging={next:'older'};
+  },(f,o)=>{
+    o.flags.attemptAt=new Date(start-21000);
+    o.flags.receipt={key:hash(account+':prior0'),at:new Date(start-19000)};
+  }]){
+    const c=await historyCase(change);
+    assert.equal(c.currentTextVerified,true);
+    assert(c.historyLimited&&c.latest&&!c.complete&&!c.hasLater&&!c.needsOriginal);
+    assert(c.externalChecked&&c.userTextVerified&&c.unanswered);
+    assert.equal(c.text,'New question');assert.equal(c.contextId,null);
+  }
+  const full=await historyCase(f=>{f.list.length=5});
+  assert(full.complete&&full.contextId&&!full.historyLimited&&!full.currentTextVerified);
+});
+test('any additional gap prevents the history exception',async()=>{
+  for(const change of [
+    f=>{f.list[0].message='Edited'},
+    f=>{f.list[0].is_deleted=true},
+    f=>{f.list[0].attachments={data:[{id:'file'}]}},
+    f=>{f.list[2].is_unsupported=true},
+    f=>{f.list[6].attachments={data:[{}]}},
+    f=>{f.list[1]=msg('previous','Second open question',false,start-20000)},
+    f=>{f.list[1].created_time=f.list[0].created_time},
+    f=>{f.thread.updated_time=iso(start)},
+    f=>{f.list.unshift(msg('later','Also',false,start-5000));f.thread.updated_time=f.list[0].created_time},
+    f=>{f.list.unshift(msg('later','Answered',true,start-5000));f.thread.updated_time=f.list[0].created_time},
+    f=>{f.list.length=1;f.thread.messages.paging={next:'unverified'}},
+    (f,o)=>{o.flags.attemptAt=new Date(start-5000)},
+    (f,o)=>{o.flags.lastSigned=new Date(start-9999)},
+    (f,o)=>{o.flags.pending='sending'},
+    (f,o)=>{o.local.blocked=true},
+    (f,o)=>{o.local.latest=null},
+    (f,o)=>{o.local.latest._id=hash('different')},
+    (f,o)=>{o.noName=true},
+    (f,o)=>{o.card=true},
+    (f,o)=>{o.unsigned=true},
+    (f,o)=>{o.gone=hash(account+':a')},
+    (f,o)=>{o.arrivals=[{_id:hash(account+':missing'),body:'New question',at:new Date(start-10000)}]},
+  ]){
+    const c=await historyCase(change);
+    assert.equal(c.currentTextVerified,false,String(change));
+    assert.equal(c.contextId,null);
+  }
+});
