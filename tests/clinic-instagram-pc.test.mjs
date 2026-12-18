@@ -606,3 +606,47 @@ test('wide post with missing receipt stays unknown, no retry',async()=>{
   for(let i=0;i<2;i++)assert.deepEqual((await f.finishWide(c)).data,{status:'unknown',verified:false});
   assert.equal(f.posts(),1);
 });
+
+test('the official history and approved reply are checked again after a claim',async()=>{
+  for(const mutate of [f=>f.list[1].message='different terms',f=>f.opts.flags.nativeReply='unseen',
+    f=>f.opts.flags.pending='external',f=>f.opts.flags.blocked=true,
+    f=>f.opts.flags.seen=[hash(account+':w2')],f=>f.opts.arrivals.pop()]){
+    const f=wideFixture(['Where are you located?',{out:answer('location')+suffix},'Booking link?']);
+    const e=(await f.query()).events[0];
+    assert.equal(e.previousIntent,'location');
+    const c=(await f.claimWide(e)).data;assert(c);
+    mutate(f);assert.equal((await f.finishWide(c)).data.status,'skipped');
+    assert.equal(f.posts(),0);
+  }
+});
+test('wide requires a fresh complete delta and cannot use a historical review or stale bundle',async()=>{
+  const f=wideFixture(['Hi','Implant cost?']);
+  const e=(await f.query()).events[0];
+  assert(e.wideCandidate);
+  assert(!(await f.changes()).wideCandidate);
+  const review=await f.call('changes',null,{'x-clinic-review':e.reviewRef});
+  assert(!review.data.events.some(m=>m.wideCandidate));
+  assert.equal((await f.claimWide({...e,reviewRef:review.data.events[0].reviewRef})).data,null);
+  f.advance(285000);
+  assert.equal((await f.claimWide(e)).data,null);
+  assert.equal(f.posts(),0);
+  for(const options of [{page:true},{signed:[{thread:'missing',_id:'absent',at:new Date(start-9000)}]}]){
+    const partial=wideFixture(['Opening hours?'],options);
+    const p=await partial.query();
+    assert(!p.complete&&!p.events.some(m=>m.wideCandidate));
+  }
+});
+
+test('booking and location together, and an insurance follow-up only with the correct context',async()=>{
+  const f=wideFixture(['Where are you and how do I book?']);
+  const e=(await f.query()).events[0];
+  assert.deepEqual(e.intentIds,['lofi_location','lofi_booking']);
+  assert.equal(e.replyHash,hash(answer('location')+'\n\n'+answer('booking')+suffix));
+  assert.equal((await f.claimWide(e,{mode:'OFF'})).data,null);
+  const q='And without insurance?';
+  const follow=wideFixture(['Scaling price?',{out:answer('checkup')+suffix},q]);
+  assert.equal((await follow.query()).events[0].replyHash,hash(answer('uninsured')));
+  for(const turns of [[q],['Implant cost?',{out:answer('implant')+suffix},q]]){
+    assert(!(await wideFixture(turns).query()).events[0].wideCandidate);
+  }
+});
