@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
+import {inboxState} from '../lib/clinic-instagram-inbox.mjs';
 import {createClinicPC} from '../lib/clinic-instagram-pc.mjs';
 import {createClinicInstagram} from '../lib/clinic-instagram.mjs';
 
@@ -21,9 +22,15 @@ function fixture(opts={}){
     open(type,code){const c=cache.get(code);assert.equal(c.type,type);return c.data}};
   const db={
     revision:async()=>hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
-    mask:async()=>{},forget:async()=>{},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt}])),
+    mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}},
+    forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags}])),
     signedSince:async()=>opts.signed||[],
     original:async()=>opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}],
+    localCheck:async()=>opts.local||{},
+    contextArrivals:async(a,p,from)=>{
+      assert.equal(a,account);assert.equal(p,hash(account+':'+other));assert.equal(from,start-10000);
+      return opts.arrivals||(await db.original()).map(m=>({...m,body:m.body.trim()}));
+    },
     consume:async()=>{if(used)return false;used=true;return true},
     reserve:async(a,p,time,fp,at,first)=>{assert(first);if(pending||receipt)return null;pending=true;
       return async value=>{pending=false;receipt=value}}
@@ -31,8 +38,8 @@ function fixture(opts={}){
   const pc=createClinicPC({account,handle,now:()=>clock,pcVerifier:hash(key),credential:async()=>({token}),
     box,store:{state:db},graph:'https://fixture.invalid',readRaw:async req=>Buffer.from(JSON.stringify(req.input)),
     read:async(path,q,t,schema)=>{
-      assert.equal(t,token);reads++;
-      if(path==='/222')return schema.parse({...person,name:opts.noName?'':'Test User'});
+      assert.equal(t,token);reads++;opts.onRead?.(path);
+      if(path==='/222')return schema.parse({...person,id:opts.profileId||other,name:opts.noName?'':'Test User'});
       if(path==='/thread')return schema.parse(thread);
       assert.equal(path,'/111/conversations');
       if(opts.missing&&q.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
@@ -69,7 +76,7 @@ test('PC only accepts dedicated bearer, no web login, arbitrary body or other ro
   const st=await f.call('status');assert(st.data.connected&&st.data.enabled);assert.equal(st.data.account,handle);
   assert.equal(f.reads(),0);
   const handler=createClinicInstagram({env:{}});
-  for(const route of ['status','changes','claim','complete'])await handler({method:'GET'},
+  for(const route of ['status','changes','claim','complete','context','reply'])await handler({method:'GET'},
     {writeHead(code){assert.equal(code,503)},end(){}},new URL('https://fixture.invalid/api/instagram-pc/'+route),true);
 });
 test('stable keys, inclusive boundary, resumable page, limited text, external reply and cancellation',async()=>{
@@ -178,4 +185,115 @@ test('activatedAt and mode are bound to claim, no legacy extension, no guessing 
   const source={adTopicVerified:true,adTopic:'whitening'};
   assert.equal((await fixture({text:'Can I get more info on this?',source}).changes()).templateId,'lofi_whitening');
   assert(!(await fixture({text:'How much does it cost?',source}).changes()).templateId);
+});
+
+const targetOf=({messageId,threadId,reviewRef,version})=>({messageId,threadId,reviewRef,version});
+test('PC context is a scoped read only, never an approval to send',async()=>{
+  const paths=[],o={text:'  Original text  ',onRead:p=>paths.push(p)},f=fixture(o);
+  f.list.push(msg('previous','Answer',true,start-20000),msg('older','Earlier',false,start-30000));
+  const row=targetOf(await f.changes());
+  paths.length=0;
+  o.forget=()=>assert.fail('unexpected persistence');
+  const c=(await f.call('context',row)).data;
+  assert.deepEqual(paths,['/thread','/222']);
+  assert.equal(c.text,o.text);
+  assert.equal(c.username,person.username);assert.equal(c.displayName,'Test User');
+  assert(c.contextId&&c.contextEnabled&&!c.replyEnabled&&c.complete&&c.userTextVerified&&c.latest);
+  assert(c.externalChecked&&c.unanswered&&!c.cancelled&&!c.changed&&!c.needsOriginal);
+  assert.equal(c.draftPresent,null);assert.equal(c.ownerActive,null);
+  assert.deepEqual(c.history.map(m=>[m.direction,m.text]),[['inbound','Earlier'],['outbound','Answer']]);
+  assert.equal((await f.call('reply',{...row,mode:'ON',policyVerified:true,contextId:c.contextId,body:'No'})).error,'reply_disabled');
+  assert.equal((await f.call('complete',{messageId:c.messageId,claimToken:c.contextId,action:'reply'})).code,400);
+  const st=(await f.call('status')).data;
+  assert(st.contextEnabled&&st.templateEnabled&&!st.replyEnabled);
+  assert.equal(f.posts(),0);
+});
+test('reject foreign keys, changed account, expired reference and unscoped requests',async()=>{
+  const f=fixture({text:'General'}),row=targetOf(await f.changes()),before=f.reads();
+  for(const change of [{version:hash('v')},{messageId:hash('m')},{threadId:hash('p')},
+    {reviewRef:undefined},{reviewRef:random()},{account:'other'},{limit:100},{text:'anything'}])
+    assert.equal((await f.call('context',{...row,...change})).code,400);
+  assert.equal((await f.call('context?since=0',row)).code,400);
+  assert.equal((await f.call('context',row,{cookie:'session'})).code,403);
+  assert.equal((await f.call('context',row,{authorization:''})).code,401);
+  assert.equal((await f.call('context')).code,405);
+  f.advance(7*86400000);
+  assert.equal((await f.call('context',row)).code,400);
+  assert.equal(f.reads(),before);
+  const g=fixture({profileId:'333'}),t=targetOf(await g.changes());
+  assert.equal((await g.call('context',t)).code,400);
+  g.thread.participants.data[0]={id:'333'};
+  assert.equal((await g.call('context',t)).code,400);
+});
+test('outside replies and follow-up inbound are distinguished from pending and incomplete',async()=>{
+  for(const out of [true,false]){
+    const f=fixture({text:'General'}),row=targetOf(await f.changes());
+    f.list.unshift(msg('later','Follow-up',out,start-5000));
+    f.thread.updated_time=f.list[0].created_time;
+    const c=(await f.call('context',row)).data;
+    assert(c.hasLater&&!c.latest&&c.externalChecked&&!c.contextId);
+    assert.equal(c.history.at(-1).text,'Follow-up');
+    assert.equal(c.changed,out);assert.equal(c.unanswered,!out);
+    assert.equal(c.sendStatus,out?'sent':'none');
+  }
+  for(const opts of [{flags:{pending:'p'}},{flags:{receipt:{at:new Date(start),key:hash('missing')}}},
+    {local:{latest:{at:new Date(start-1000),_id:hash('later')}}},
+    {arrivals:[{_id:hash(account+':a'),at:new Date(start-10000),body:'modified'}]}]){
+    const f=fixture({...opts,text:'General'}),row=targetOf(await f.changes());
+    const c=(await f.call('context',row)).data;
+    assert.equal(c.sendStatus,'unknown');assert.equal(c.unanswered,null);
+    assert(!c.complete&&!c.contextId);
+  }
+});
+test('unsent content never resurfaces and a missing original alone does not prove cancellation',async()=>{
+  for(const state of ['removed','missing','masked','deleted']){
+    const o={text:'must not return'},f=fixture(o),row=targetOf(await f.changes());
+    if(state==='removed'||state==='masked')o.gone=row.messageId;
+    if(state==='removed'||state==='missing')f.list.pop();
+    if(state==='deleted')f.list[0].is_deleted=true;
+    const c=(await f.call('context',row)).data;
+    assert.equal(c.cancelled,state==='missing'?null:true);
+    assert.equal(c.text,null);assert(!JSON.stringify(c).includes(o.text));
+    assert(!c.complete&&!c.contextId);
+  }
+});
+test('limited conversation, media, ambiguous time and missing evidence never count as a complete review',async()=>{
+  for(const kind of ['long','media','unsupported','tie','unsigned','noName','blocked']){
+    const f=fixture({text:'General',[kind]:true}),row=targetOf(await f.changes());
+    if(kind==='long')for(let i=0;i<7;i++)f.list.push(msg('old'+i,'earlier',true,start-20000-i*1000));
+    if(kind==='media')f.list[0].attachments={data:[{id:'privateattachment'}]};
+    if(kind==='unsupported')f.list[0].is_unsupported=true;
+    if(kind==='tie')f.list.push(msg('tie','reply',true));
+    const c=(await f.call('context',row)).data;
+    assert(!c.contextId&&!c.replyEnabled);
+    if(kind==='blocked')assert.equal(c.contactAllowed,false);
+    else assert(!c.complete);
+    if(kind==='long')assert(c.historyLimited&&c.history.length===5);
+    if(kind==='media')assert(c.attachment&&!JSON.stringify(c).includes('privateattachment'));
+    if(kind==='unsupported')assert.equal(c.text,null);
+  }
+});
+
+test('signed evidence query is indexed by clinic, thread and time with a hard limit',async()=>{
+  const peer=hash(account+':'+other);
+  const state=inboxState(null,async()=>({
+    find(filter,options){
+      assert.deepEqual(filter,{account,thread:peer,at:{$gte:new Date(start)},unsent:{$ne:true}});
+      assert(options.maxTimeMS<=2500);
+      return {sort(order){assert.deepEqual(order,{at:-1,_id:-1});return this},
+        limit(n){assert.equal(n,21);return this},toArray(){return []}};
+    }
+  }));
+  assert.deepEqual(await state.contextArrivals(account,peer,start),[]);
+});
+test('masked history and provider failure cannot restore text or imply no new messages',async()=>{
+  const opts={text:'General'},f=fixture(opts);
+  f.list.push(msg('old','removed body',true,start-20000));
+  const row=targetOf(await f.changes());
+  opts.gone=hash(account+':old');
+  assert.deepEqual((await f.call('context',row)).data.history,[]);
+  opts.onRead=()=>{throw Error('provider failed')};
+  const failure=await f.call('context',row);
+  assert.deepEqual(failure,{code:503,success:false,error:'unavailable'});
+  assert.equal(f.posts(),0);
 });
