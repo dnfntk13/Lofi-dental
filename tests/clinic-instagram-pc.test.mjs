@@ -9,7 +9,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const handle='lofi_esthetic_dentistry',account='111',other='222';
 const person={id:other,username:'fixture_only'},clinic={id:account,username:handle};
 const iso=v=>new Date(v).toISOString();
-const start=Date.parse('2026-12-16T03:00:00Z');
+const start=Date.parse('2026-12-18T06:00:00Z');
 const msg=(id,text,out=false,at=start-10000)=>({id,created_time:iso(at),from:out?clinic:person,
   to:{data:[out?person:clinic]},message:text});
 const question='How much does dental implant cost?';
@@ -176,6 +176,30 @@ test('approved exact first contacts use fixed text and checked receipts only',as
     const r=await f.complete(c,'reply',p);
     assert.deepEqual(r.data,{status:'sent',verified:true});assert.equal(f.posts(),1);
   }
+});
+test('veneer questions never fall back to cleaning, old policies or a conflicting quote',async()=>{
+  const reply='Veneers cost 200,000–500,000 won per tooth.\n\nWhat are your dental concerns?';
+  assert.equal(answers.lofi_veneer.questions.length,5);
+  for(const text of answers.lofi_veneer.questions){
+    const f=fixture({text,reply}),e=await f.changes(),p=policy('lofi_veneer');
+    assert.equal(e.templateId,'lofi_veneer');
+    assert.equal((await startClaim(f,e,policy('lofi_cost'))).data,null);
+    for(const activatedAt of ['2026-12-17T23:55:08.494Z',e.receivedAt])
+      assert.equal((await startClaim(f,e,{...p,activatedAt})).data,null);
+    const c=(await startClaim(f,e,p)).data;
+    assert.deepEqual((await f.complete(c)).data,{status:'sent',verified:true});
+    assert.equal(f.posts(),1);
+  }
+  const text=answers.lofi_veneer.questions[0];
+  for(const source of [{clinicConflict:true},{treatmentConflict:true},{clinicIdentified:false},
+    {clinicSlug:'other'},{videoClinic:'other'},{individualQuote:true},{existingQuote:0},{agreedPrice:0}]){
+    assert(!(await fixture({text,source}).changes()).templateId);
+    const flags={},f=fixture({text,source:flags}),c=await f.claim(await f.changes());
+    Object.assign(flags,source);
+    assert.equal((await f.complete(c)).data.status,'skipped');
+    assert.equal(f.posts(),0);
+  }
+  assert(!(await fixture({text:text+' And whitening?'}).changes()).templateId);
 });
 test('activatedAt and mode are bound to claim, no legacy extension, no guessing topics',async()=>{
   const text='How much is whitening?',f=fixture({text}),e=await f.changes(),p=policy(e.templateId,'ON');
