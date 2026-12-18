@@ -178,7 +178,7 @@ function mergeLocal(row){
   t.local=m;
   if(t.firstInquiry&&m.total>t.inquirySize)t.firstInquiry=false;
   if(!t.thread||Date.parse(row.at)>Date.parse(t.at)+999||
-     (t.preview?.key!==m.key&&Date.parse(row.at)>=Date.parse(t.at)&&!m.unsent&&!t.verifiedAt)){
+     (t.preview?.key!==m.key&&!t.simultaneousInbound?.includes(m.key)&&Date.parse(row.at)>=Date.parse(t.at)&&!m.unsent&&!t.verifiedAt)){
     t.at=row.at;t.preview=m;uncertain(t);
   }
   state.set(id,t);
@@ -613,7 +613,7 @@ async function openDetail(older=false,keep=false){
       if(t.local&&!data.items.some(x=>x.key===t.local.key)&&!data.next)messages.set(t.local.key,t.local);
       detail=data;notices.delete(peer);
       if(data.skipped||data.limited)notices.set(peer,'일부 메시지의 원문을 확인하지 못했습니다.');
-      Object.assign(t,{firstInquiry:!!data.firstInquiry&&!(t.local?.total>data.items.length),inquirySize:data.items.length,unread:data.unread,unanswered:data.unanswered,reviewRequired:!!data.reviewRequired,verifiedAt:Date.now()});
+      Object.assign(t,{simultaneousInbound:data.simultaneousInbound,firstInquiry:!!data.firstInquiry&&!(t.local?.total>data.items.length),inquirySize:data.items.length,unread:data.unread,unanswered:data.unanswered,reviewRequired:!!data.reviewRequired,verifiedAt:Date.now()});
       if(data.skipped||!data.items.length||typeof data.unanswered!=='boolean')uncertain(t);
       if(t.local&&!t.local.unsent&&!data.items.some(x=>x.key===t.local.key)&&
           (!data.items.length||Date.parse(t.local.at)>Date.parse(data.items[0].at)+999)){
@@ -626,7 +626,7 @@ async function openDetail(older=false,keep=false){
       messages.set(m.key,m);
     }
     if(!older){
-      t.preview=data.items[0]||t.local;
+      t.preview=(data.previewKey&&data.items.find(x=>x.key===data.previewKey))||data.items[0]||t.local;
       if(t.preview)t.at=t.preview.at;
       if(t.local&&!t.local.unsent&&!data.items.some(x=>x.key===t.local.key)&&
           (!t.preview||Date.parse(t.local.at)>Date.parse(t.preview.at)+999)){

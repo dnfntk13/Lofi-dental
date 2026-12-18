@@ -217,6 +217,50 @@ test('activatedAt and mode are bound to claim, no legacy extension, no guessing 
 });
 
 const targetOf=({messageId,threadId,reviewRef,version})=>({messageId,threadId,reviewRef,version});
+test('same-time arrivals preserve both keys and one stable text representative without automatic sending',async()=>{
+  const f=fixture();
+  f.list.unshift({...msg('file',''),is_unsupported:true});
+  const events=async()=> (await f.call('changes')).data.events;
+  const rows=await events();
+  assert.equal(rows.length,2);
+  assert.equal(new Set(rows.map(e=>e.id)).size,2);
+  assert.equal(new Set(rows.map(e=>e.sameTimeGroup)).size,1);
+  assert(rows.every(e=>e.sameTimeGroup&&e.unanswered&&e.externalChecked&&e.needsOriginal&&!e.templateId));
+  assert.equal(rows.filter(e=>e.sameTimePrimary).length,1);
+  const text=rows.find(e=>e.sameTimePrimary);
+  assert.equal(text.id,hash(account+':a'));
+  assert.equal(await f.claim(text),null);
+  const c=(await f.call('context',targetOf(text))).data;
+  assert(c.unanswered&&c.needsOriginal&&!c.complete&&!c.latest&&!c.replyEnabled);
+  assert.equal(c.sendStatus,'none');assert.equal(c.sameTimeGroup,text.sameTimeGroup);
+  f.list.reverse();
+  const stable=await events();
+  assert(rows.every(e=>stable.some(m=>e.id===m.id&&e.version===m.version&&e.sameTimePrimary===m.sameTimePrimary)));
+  f.list.push(msg('other','Reply',true));
+  assert((await events()).every(e=>e.kind==='unknown'&&e.unanswered===null&&!e.sameTimeGroup));
+  f.list.unshift(msg('verified','Later reply',true,start-5000));
+  assert((await events()).filter(e=>e.direction==='inbound').every(e=>e.kind==='resolved'&&!e.unanswered));
+  assert.equal(f.posts(),0);
+});
+test('in-flight attempts remain uncertain for simultaneous arrivals',async()=>{
+  const f=fixture({flags:{pending:true}});
+  assert.equal((await f.call('status')).data.sameTimeInboundEnabled,true);
+  f.list.push(msg('other','Additional question'));
+  const data=(await f.call('changes')).data;
+  assert(data.events.every(e=>e.kind==='unknown'&&e.sendStatus==='unknown'&&!e.sameTimeGroup&&!e.templateId));
+  assert.equal(f.posts(),0);
+});
+test('same-time cancellations and truncated boundaries do not create duplicate decisions',async()=>{
+  const f=fixture();
+  f.list.push({...msg('cancelled','removed'),is_deleted:true},msg('third','second text'));
+  const rows=(await f.call('changes')).data.events;
+  assert.equal(rows.filter(e=>e.kind==='cancelled'&&!e.sameTimeGroup).length,1);
+  assert.equal(rows.filter(e=>e.sameTimePrimary).length,1);
+  f.thread.messages.paging={next:'more'};
+  const partial=(await f.call('changes')).data.events;
+  assert.equal(partial.filter(e=>e.kind==='unknown'&&!e.sameTimeGroup).length,2);
+  assert.equal(f.posts(),0);
+});
 test('PC context is a scoped read only, never an approval to send',async()=>{
   const paths=[],o={text:'  Original text  ',onRead:p=>paths.push(p)},f=fixture(o);
   f.list.push(msg('previous','Answer',true,start-20000),msg('older','Earlier',false,start-30000));

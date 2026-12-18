@@ -184,6 +184,25 @@ test('fallback is unknown, preview checks are read-only and do not resolve empty
   await assert.rejects(f.request('/preview'),{reason:'provider_error'});
   assert.equal((await f.request('',null,list)).items[0].unanswered,null);
 });
+test('same timestamp inbound media and text stay unanswered in list, preview and detail',async()=>{
+  const photo={...make('photo',false,0,''),is_unsupported:true},text=make('abc',false,0,'Question');
+  for(const list of [[photo,text],[text,photo]]){
+    const f=fixture({list});
+    const page=await f.request('',null,{'x-clinic-thread':''});
+    assert.equal(page.reviewCount,0);
+    const preview=await f.request('/preview'),detail=await f.request();
+    for(const row of [page.items[0],preview,detail]){
+      assert.equal(row.reviewRequired,false);assert.equal(row.unanswered,true);
+      assert.equal(row.unread,true);assert.equal(new Set(row.simultaneousInbound).size,2);
+      if(row.preview)assert.equal(row.preview.body,'Question');
+    }
+    assert.equal(detail.items.length,2);assert.equal(f.calls(),0);
+    list.push(make('out',true));
+    assert.equal((await f.request()).unanswered,null);
+    list.unshift(make('later',true,1000));
+    assert.equal((await f.request()).unanswered,false);
+  }
+});
 test('the provisional list never marks messages read, decides reply status or advances the full cursor',async()=>{
   const f=fixture();
   const fast=await f.request('',null,{'x-clinic-thread':'','x-clinic-index':'1'});
