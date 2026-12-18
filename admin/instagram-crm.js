@@ -340,6 +340,7 @@ function choose(list,id){
   else if(file.size>(file.type.startsWith('image/')?8:25)*1024*1024)error=statusText.file_size;
   else{
     files.set(id,{id:crypto.randomUUID(),file,url:URL.createObjectURL(file)});
+    protectDraft(id);
     notices.delete(id);
   }
   if(error)notices.set(id,error);
@@ -748,8 +749,21 @@ async function syncRemoved(){
     }catch{notice('취소 상태 확인이 지연되고 있습니다. 새로고침해 주세요.','wait');break}
   }
 }
+// Extend a short manual hold from the existing poll. No text or file leaves the tab.
+const heldDrafts=new Map();
+function protectDraft(id){
+  const thread=state.get(id)?.thread;
+  if(!thread||(!drafts.has(id)&&!files.has(id))||heldDrafts.get(id)>Date.now())return;
+  heldDrafts.set(id,Date.now()+25000);
+  api('/inbox/composing',requestHeaders(thread),{}).catch(()=>heldDrafts.delete(id));
+}
+function refreshDrafts(){
+  for(const id of heldDrafts.keys())if(!drafts.has(id)&&!files.has(id))heldDrafts.delete(id);
+  for(const id of new Set([...drafts.keys(),...files.keys()]))protectDraft(id);
+}
 el('draft').oninput=()=>{
   if(el('draft').value)drafts.set(peer,el('draft').value);else drafts.delete(peer);
+  protectDraft(peer);
   notices.delete(peer);compose();
 };
 el('draft').addEventListener('compositionstart',()=>{composing=true;compose()});
@@ -815,7 +829,7 @@ function checkArrivals(){
 }
 pollReceipts();
 setInterval(()=>pollReceipts().then(checkArrivals),5000);
-setInterval(()=>{if(peer)compose();if(!loading&&Date.now()>=providerPause)resolvePreviews();syncRemoved()},8000);
+setInterval(()=>{refreshDrafts();if(peer)compose();if(!loading&&Date.now()>=providerPause)resolvePreviews();syncRemoved()},8000);
 // Recover missed native signals on the existing timer, without polling open
 // chats every minute or interrupting composition/attachments.
 let nextReconcile=Date.now()+300000;

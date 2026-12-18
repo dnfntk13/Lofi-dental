@@ -360,3 +360,31 @@ test('Graph display request counts, six list/detail pairs, no change vs one nati
     }
   }
 });
+
+test('admin composing hold authenticates the sealed thread and never takes draft content or marks read',async()=>{
+  const f=fixture({onRead:()=>assert.fail('no provider read')});
+  const holds=[];
+  f.state.hold=async(...args)=>holds.push(args);
+  f.state.mark=()=>assert.fail('no read receipt');
+  assert.equal((await f.request('/composing',{}, {origin:'https://example.invalid'})).status,403);
+  assert.equal((await f.request('/composing',{draft:'forbidden'})).status,400);
+  assert.equal((await f.request('/composing',{})).status,200);
+  assert.deepEqual(holds,[[account,peer,time+5000]]);
+  assert.equal(f.calls(),0);
+});
+test('PC lock checks the latest signed arrival, presence, manual read and prior reply atomically',async()=>{
+  const ops=[];
+  const db=inboxState(()=>({async updateOne(filter,update){ops.push({filter,update});return {modifiedCount:0}}}));
+  const lastSigned=new Date(time-1000);
+  await db.hold(account,peer,time);
+  assert.equal(+ops[0].update.$max.manualUntil,time+90000);
+  assert.equal(await db.reserve(account,peer,time,'fingerprint',lastSigned,true,
+    {ids:['one','two'],lastSigned,nativeReply:'previous',receipt:'previous'}),null);
+  const filter=ops.at(-1).filter;
+  assert.equal(+filter.$and[0].$or[1].manualUntil.$lte,time);
+  assert.equal(filter.lastSigned,lastSigned);
+  assert.equal(filter.nativeReply,'previous');
+  assert.equal(filter['receipt.key'],'previous');
+  assert.deepEqual(filter.seen,{$nin:['one','two']});
+  assert.deepEqual(filter.pending,{$exists:false});
+});

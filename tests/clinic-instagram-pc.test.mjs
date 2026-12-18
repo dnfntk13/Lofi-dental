@@ -26,14 +26,14 @@ function fixture(opts={}){
     mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}},
     forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags}])),
     signedSince:async()=>opts.signed||[],
-    original:async()=>opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}],
+    original:async()=>opts.arrivals??(opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}]),
     localCheck:async()=>opts.local||{},
     contextArrivals:async(a,p,from)=>{
       assert.equal(a,account);assert.equal(p,hash(account+':'+other));assert.equal(from,start-10000);
       return opts.arrivals||(await db.original()).map(m=>({...m,body:m.body.trim()}));
     },
     consume:async()=>{if(used)return false;used=true;return true},
-    reserve:async(a,p,time,fp,at,first)=>{assert(first);if(pending||receipt)return null;pending=true;
+    reserve:async(a,p,time,fp,at,first,guard)=>{assert(first);opts.guard?.(guard);if(opts.hold||pending||receipt)return null;pending=true;
       return async value=>{pending=false;receipt=value}}
   };
   const pc=createClinicPC({snapshots:opts.cache?clinicSnapshots(()=>clock):null,account,handle,now:()=>clock,pcVerifier:hash(key),credential:async()=>({token}),
@@ -504,4 +504,105 @@ test('an unseen signed echo cannot authorize an automated reply or present as ve
   assert(!event.externalChecked&&!event.templateId);
   assert.equal(event.unanswered,null);
   assert.equal(f.posts(),0);
+});
+
+import catalog from '../lib/clinic-instagram-wide-rules.mjs';
+import {classifyWide} from '../lib/clinic-instagram-classifier.mjs';
+const suffix='\n\nWhat are your dental concerns?';
+const answer=id=>catalog.rules.find(r=>r.id==='lofi_'+id).reply;
+function wideFixture(turns,opts={}){
+  const messages=turns.map((body,i)=>msg('w'+i,typeof body==='string'?body:body.out,
+    typeof body!=='string',start-10000-(turns.length-1-i)*5000)).reverse();
+  opts.arrivals=messages.filter(m=>m.from.id===other).map(m=>({_id:hash(account+':'+m.id),
+    at:new Date(m.created_time),body:m.message,types:[],userTextVerified:true,...opts.source}));
+  opts.flags={lastSigned:new Date(start-10000),...opts.flags};
+  const f=fixture(opts);
+  f.list.splice(0,1,...messages);
+  const query=async()=> (await f.call('changes?since='+iso(start-60000))).data;
+  const params=(e,mode='ON')=>({...policy('wide',mode),wide:true,firstQuestion:e.firstReply,
+    inboundIds:e.inboundIds,replyHash:e.replyHash,intentIds:e.intentIds});
+  const claimWide=async(e,extra={})=>startClaim(f,e,{...params(e),...extra});
+  const finishWide=(c,extra={})=>f.call('complete',{messageId:c.id,claimToken:c.claimToken,
+    action:'reply',...params(c),...extra});
+  return {...f,query,params,claimWide,finishWide,opts};
+}
+test('clinic catalog recognizes approved examples only in their proper context',()=>{
+  for(const r of catalog.rules)for(const q of r.questions){
+    assert.equal(r.inbox,'lofi');
+    const firstReply=r.id!=='lofi_uninsured';
+    const result=classifyWide({inbox:r.inbox,firstReply,firstContact:firstReply,followupVerified:!firstReply,
+      previousIntent:'checkup',historyClear:true,inboundTexts:[q],adTopicVerified:true,adTopic:'general'},catalog);
+    assert.deepEqual(result.intentIds,[r.id],q);
+    assert.equal(result.reply,r.reply+(firstReply?suffix:''),q);
+  }
+});
+test('wide FAQ preserves each event but only the head can claim and send one exact, verified response',async()=>{
+  const reply=answer('whitening')+'\n\n'+answer('location')+suffix;
+  let guard;
+  const f=wideFixture(['Hey!','WHITNING prcie?','adress pls'],{reply,guard:g=>{guard=g}});
+  assert.equal((await f.call('status')).data.wideEnabled,true);
+  const p=await f.query(),[e]=p.events;
+  assert(p.wideEnabled&&p.complete&&e.wideCandidate);
+  assert.equal(p.events.filter(m=>m.wideCandidate).length,1);
+  assert.deepEqual(e.inboundIds,p.events.map(m=>m.id).reverse());
+  assert.equal(e.replyHash,hash(reply));assert.equal(e.expiresAt,iso(start+280000));
+  assert.deepEqual(e.inboundTexts,['Hey!','WHITNING prcie?','adress pls']);
+  for(const change of [{mode:'OFF'},{firstQuestion:false},{intentIds:['lofi_implant']},
+    {activatedAt:iso(start-19000)},{replyHash:hash('wrong')},{inboundIds:[e.id]}])
+    assert.equal((await f.claimWide(e,change)).data,null);
+  const c=(await f.claimWide(e)).data;
+  assert.deepEqual(c.intentIds,e.intentIds);
+  assert.equal((await f.finishWide(c,{mode:'OFF'})).code,400);
+  assert.equal((await f.finishWide(c,{body:'override'})).code,400);
+  assert.deepEqual((await f.finishWide(c)).data,{status:'sent',verified:true});
+  assert.deepEqual(guard.ids,e.inboundIds);
+  assert.equal((await f.finishWide(c)).data.status,'unknown');assert.equal(f.posts(),1);
+});
+test('OFF retains one existing first intent only and never approves a new category',async()=>{
+  for(const [q,ok] of [['Where r u locatd?',true],['How to book?',false],['opening hours',false],
+    ['WHITENING COST & location?',false],['check up price?',false]]){
+    const f=wideFixture([q]),e=(await f.query()).events[0];assert(e.wideCandidate,q);
+    assert.equal(!!(await f.claimWide(e,{mode:'OFF'})).data,ok,q);
+  }
+});
+test('verified followup after an insured checkup quote does not ask the first question again',async()=>{
+  const reply=answer('uninsured'),f=wideFixture(['Scaling cost?',{out:answer('checkup')+suffix},'Without NHIS?'],{reply});
+  const e=(await f.query()).events[0];
+  assert(e.followupVerified&&!e.firstReply&&!e.firstContact);
+  assert.equal(e.replyHash,hash(reply));assert.equal(e.previousIntent,'checkup');
+  assert.equal((await f.claimWide(e,{mode:'OFF'})).data,null);
+  assert.equal((await f.claimWide(e,{firstQuestion:true})).data,null);
+  const c=(await f.claimWide(e)).data;assert.equal((await f.finishWide(c)).data.verified,true);
+});
+test('unresolved, conflicting, clinical and non-text turns never become a batch',async()=>{
+  for(const turns of [['Without insurance?'],['Can I get more info on this?'],['How much does it cost?'],
+    ['SureSmile price?'],['Where are you?','I have pain'],['I want an implant','location?'],
+    ['How do I book?', 'tomorrow 3 pm?'],['Opening hours on Christmas?'],['Cancel my booking'],
+    ['Address?',{out:'a custom price'},'hours?'],['Address?',{out:answer('location')+suffix},'address pls'],
+    ['Hi','Location?','hours?','booking link'],['Veneer price & Rosetta veneer price?']]){
+    const f=wideFixture(turns);
+    assert(!(await f.query()).events[0].wideCandidate);assert.equal(f.posts(),0);
+  }
+  for(const opts of [{flags:{manualUntil:new Date(start+30000)}},{flags:{pending:'x'}},{flags:{blocked:true}},
+    {flags:{attemptAt:new Date(start-60000)}},{flags:{seen:[hash(account+':w0')]}},{noName:true},
+    {source:{individualQuote:true}},{source:{userTextVerified:false}},{source:{types:['image']}}]){
+    const f=wideFixture(['opening hours?'],opts);
+    assert(!(await f.query()).events[0].wideCandidate);
+  }
+});
+test('a new event, same-second ambiguity, changed source, draft or race cancels delivery',async()=>{
+  for(const alter of [f=>f.list.unshift(msg('new','Wait')),f=>f.list.unshift(msg('out','answered',true)),
+    f=>f.list[1].message='Hey',f=>f.list[0].is_deleted=true,f=>f.list[1].attachments={data:[{}]},
+    f=>f.opts.arrivals[0].userTextVerified=false,f=>f.opts.flags.manualUntil=new Date(start+90000),
+    f=>f.opts.hold=true,f=>f.thread.messages.paging={next:'more'},f=>f.list[1].created_time=f.list[0].created_time]){
+    const f=wideFixture(['Hi','Location?']),e=(await f.query()).events[0];
+    const c=(await f.claimWide(e)).data;assert(c);
+    alter(f);assert.equal((await f.finishWide(c)).data.status,'skipped');assert.equal(f.posts(),0);
+  }
+});
+test('wide post with missing receipt stays unknown, no retry',async()=>{
+  const f=wideFixture(['Opening hours?'],{missingReceipt:true,reply:answer('hours')+suffix});
+  const c=(await f.claimWide((await f.query()).events[0])).data;
+  for(let i=0;i<2;i++)assert.deepEqual((await f.finishWide(c)).data,{status:'unknown',verified:false});
+  assert.equal(f.posts(),1);
 });
