@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {clinicSnapshots} from '../lib/clinic-instagram-snapshots.mjs';
 import {requestHints} from '../lib/clinic-instagram-history.mjs';
 import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ function fixture(opts={}){
   let clock=time+5000,latestRead,unknown=false,dup=new Set(),calls=0;
   const revoked=new Map(),posted=[];
   const state={
-    async revision(a){assert.equal(a,account);return 'sample'},
+    async revision(a){assert.equal(a,account);return opts.revision||'sample'},
     async forget(a,list){for(const r of list)revoked.set([r.peer,r.key,r.direction].join(),r)},
     async mask(a,items){for(const m of items)if(revoked.has([m.peer,m.key,m.direction].join())){m.body='';m.unsent=true}},
     async flags(){return new Map([[peer,{pending:unknown,seen:[latestRead],blocked:opts.blocked}]])},
@@ -28,7 +29,7 @@ function fixture(opts={}){
   const list=opts.list||[make('abc')];
   const row={id:'thread',updated_time:new Date(time).toISOString(),participants:{data:[clinic,patient]},messages:{data:list}};
   const box={seal:(k,v)=>JSON.stringify(v),open:(k,v)=>JSON.parse(v)};
-  const inbox=createInbox({account,box,origin,hints:opts.hints,now:()=>clock,store:{state},credential:async()=>({token:'fixture'}),
+  const inbox=createInbox({snapshots:opts.snapshots,account,box,origin,hints:opts.hints,now:()=>clock,store:{state},credential:async()=>({token:'fixture'}),
     readRaw:async req=>Buffer.from(JSON.stringify(req.data)),graph:'https://test.invalid',
     read:async (path,args,token,schema)=>{
       if(opts.onRead)opts.onRead(path,args);
@@ -288,4 +289,74 @@ test('resolve can find old receipts by exact peer across pages, refuses nonmatch
   const dup=fixture({local,pages:(_,row)=>({data:[row,row]})});
   assert.equal((await dup.request('/resolve',null,headers)).error,'unverified');
   assert.equal(f.calls(),0);
+});
+
+test('stored display coalesces two tabs, filters and reopening; a send rechecks a changed original',async()=>{
+  let reads=0;
+  const snapshots=clinicSnapshots(()=>time);
+  const f=fixture({snapshots,onRead:()=>reads++});
+  const display={'x-clinic-stored':'1'},head={...display,'x-clinic-thread':undefined};
+  const list=()=>f.request('',null,head),open=()=>f.request('',null,display);
+  await Promise.all([list(),list()]);
+  const a=await open();
+  for(let i=0;i<6;i++){await list();assert.equal((await open()).storedAt,time)}
+  assert.equal(reads,2);
+  f.list.unshift(make('external',true,1000,'Already replied'));
+  const {latest,inbound,version}=a;
+  assert.equal((await f.request('/send',{latest,inbound,version,body:'fixture'})).error,'changed');
+  assert.equal(reads,3);assert.equal(f.calls(),0);
+  assert.equal((await open()).unanswered,false);
+  assert.equal(reads,4);
+});
+test('signed change evicts affected peer; a silent native reply appears on reconciliation',async()=>{
+  let clock=time,reads=0;
+  const snapshots=clinicSnapshots(()=>clock);
+  const opts={snapshots,onRead:()=>reads++},f=fixture(opts);
+  const opt={'x-clinic-stored':'1'};
+  const list=()=>f.request('',null,{...opt,'x-clinic-thread':undefined});
+  const open=()=>f.request('',null,opt);
+  await list();await open();
+  snapshots.changed(opts.revision='other',['unrelated']);
+  await list();await open();assert.equal(reads,3);
+  f.list[0].message='Edited';
+  snapshots.changed(opts.revision='edit',[peer]);
+  assert.equal((await open()).items[0].body,'Edited');
+  f.list.unshift(make('out',true,1500));
+  clock+=300000;
+  assert.equal((await list()).items[0].unanswered,false);
+  assert.equal((await open()).unanswered,false);
+  f.list[0].is_deleted=true;
+  snapshots.changed(opts.revision='delete',[peer]);
+  assert.equal((await open()).items[0].body,'');
+});
+test('no stale cache refill across an in-flight webhook, and no sharing across bindings',async()=>{
+  let release;
+  const s=clinicSnapshots(()=>time);
+  const slow=s.display('a',peer,()=>new Promise(resolve=>{release=resolve}));
+  s.changed('rev',[peer]);release('outdated');
+  await assert.rejects(slow,/changed/);
+  await s.display('a',peer,async()=>'one');
+  assert.equal((await s.display('b',peer,async()=>'two')).value,'two');
+});
+
+test('Graph display request counts, six list/detail pairs, no change vs one native reply',async()=>{
+  for(const change of [false,true]){
+    for(const stored of [false,true]){
+      let count=0;
+      const snapshots=clinicSnapshots(()=>time),opts={snapshots,onRead:()=>count++},f=fixture(opts);
+      const headers=stored?{'x-clinic-stored':'1'}:{};
+      for(let n=0;n<6;n++){
+        if(n===3&&change){
+          f.list.unshift(make('external',true,2000));
+          snapshots.changed(opts.revision='echo',[peer]);
+        }
+        const list=await f.request('',null,{...headers,'x-clinic-thread':undefined});
+        const detail=await f.request('',null,headers);
+        assert.equal(detail.unanswered,!(change&&n>=3));
+        assert.equal(list.items[0].unanswered,detail.unanswered);
+      }
+      assert.equal(count,stored?change?4:2:12);
+      assert.equal(f.calls(),0);
+    }
+  }
 });

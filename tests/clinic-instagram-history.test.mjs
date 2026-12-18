@@ -220,3 +220,20 @@ test('the short-lived directory returns navigation only, and the sealed referenc
   assert.equal(fresh.body.items[0].body,msg.message);assert.equal(f.calls.length,count+1);
   f.tick(121000);await index();assert.equal(f.calls.length,count+2);
 });
+
+test('one provider limit suspends all Graph reads while local status is available, then recovers',async()=>{
+  const opts={store:{state:{revision:async()=>'local'}}},f=fixture(opts);
+  assert.equal(await f.login(),'connected');
+  opts.httpFailure=4;
+  const before=f.calls.length,limited=await f.request('/history');
+  assert.equal(limited.status,429);
+  assert.equal(limited.body.coverage.mode,'cooldown');
+  assert(Number.isFinite(Date.parse(limited.body.coverage.retryAt)));
+  delete opts.httpFailure;
+  assert.equal((await f.request('/inbox/revision')).body.coverage.mode,'cooldown');
+  for(let i=0;i<4;i++)assert.equal((await f.request('/history')).status,429);
+  assert.equal(f.calls.length,before+1);
+  f.tick(61000);
+  assert.equal((await f.request('/history')).status,200);
+  assert.equal(f.calls.length,before+2);
+});

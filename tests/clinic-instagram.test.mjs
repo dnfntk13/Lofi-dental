@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inbound, clinicStore, createClinicInstagram } from '../lib/clinic-instagram.mjs';
+import { nativeHints, inbound, clinicStore, createClinicInstagram } from '../lib/clinic-instagram.mjs';
 
 const account = '1111';
 const event = { sender: { id:'2222' }, recipient: { id:account }, timestamp: 1800000000000,
@@ -110,4 +110,14 @@ test('signed messages change format shares the same key and never widens PC repl
   assert.equal(changed.sender,undefined);
   for(const bad of [{recipient:{id:'555'}},{is_echo:true},{reaction:{}},{read:{}},{message_edit:{}}])
     assert.deepEqual(inbound(changes({...first,...bad}),account),[]);
+});
+
+test('native replies and edit hints are scoped to both endpoints and never classified as inbound',()=>{
+  const echo={sender:{id:account},recipient:event.sender,message:{mid:'out',is_echo:true,text:'private'}};
+  const edit={sender:event.sender,recipient:{id:account},message_edit:{mid:'edited',text:'private'}};
+  const batch=payload(echo,edit,{...echo,recipient:{id:account}},{...edit,recipient:{id:'999'}});
+  assert.deepEqual(inbound(batch,account),[]);
+  const hints=nativeHints(batch,account);
+  assert.deepEqual(hints.map(e=>[e.direction,e.edit]),[['out',false],['in',true]]);
+  assert(!JSON.stringify(hints).includes('private'));
 });

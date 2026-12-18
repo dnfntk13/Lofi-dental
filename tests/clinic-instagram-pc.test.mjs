@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
+import {clinicSnapshots} from '../lib/clinic-instagram-snapshots.mjs';
 import {inboxState} from '../lib/clinic-instagram-inbox.mjs';
 import {createClinicPC} from '../lib/clinic-instagram-pc.mjs';
 import {createClinicInstagram} from '../lib/clinic-instagram.mjs';
@@ -21,7 +22,7 @@ function fixture(opts={}){
   const box={seal(type,data){const code=random();cache.set(code,{type,data});return code},
     open(type,code){const c=cache.get(code);assert.equal(c.type,type);return c.data}};
   const db={
-    revision:async()=>hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
+    revision:async()=>opts.revision||hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
     mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}},
     forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags}])),
     signedSince:async()=>opts.signed||[],
@@ -35,7 +36,7 @@ function fixture(opts={}){
     reserve:async(a,p,time,fp,at,first)=>{assert(first);if(pending||receipt)return null;pending=true;
       return async value=>{pending=false;receipt=value}}
   };
-  const pc=createClinicPC({account,handle,now:()=>clock,pcVerifier:hash(key),credential:async()=>({token}),
+  const pc=createClinicPC({snapshots:opts.cache?clinicSnapshots(()=>clock):null,account,handle,now:()=>clock,pcVerifier:hash(key),credential:async()=>({token}),
     box,store:{state:db},graph:'https://fixture.invalid',readRaw:async req=>Buffer.from(JSON.stringify(req.input)),
     read:async(path,q,t,schema)=>{
       assert.equal(t,token);reads++;opts.onRead?.(path);
@@ -455,4 +456,52 @@ test('verified whitening referral uses the updated first reply; later messages c
   assert.equal(c.templateId,'lofi_whitening');
   assert.deepEqual((await f.complete(c)).data,{status:'sent',verified:true});
   assert.equal(await f.claim(e),null);assert.equal(f.posts(),1);
+});
+
+test('signed one-second conversation rounding is read-only and never relaxes template guards',async()=>{
+  for(const offset of [1,2]){
+    const f=fixture();
+    f.thread.updated_time=iso(start-10000+offset*1000);
+    const row=await f.changes();
+    assert(!row.templateId);
+    const c=(await f.call('context',targetOf(row))).data;
+    assert.equal(c.externalChecked,offset===1);
+    assert.equal(c.sendStatus,offset===1?'none':'unknown');
+    assert.equal(f.posts(),0);
+  }
+  for(const opts of [{unsigned:true},{flags:{pending:'id'}},{flags:{nativeReply:hash('absent')}}]){
+    const f=fixture(opts);
+    f.thread.updated_time=iso(start-9000);
+    const c=(await f.call('context',targetOf(await f.changes()))).data;
+    assert(!c.complete&&!c.contextId);
+    assert.equal(c.sendStatus,'unknown');
+  }
+});
+test('revision status is local, reconciliation is bounded, and a missing native echo remains incomplete',async()=>{
+  const opts={text:'Other',cache:true};
+  const f=fixture(opts),status=async()=>(await f.call('status')).data;
+  const delta=async()=>(await f.call('changes?since='+iso(start-20000))).data;
+  assert((await status()).needsReconcile);
+  assert((await delta()).complete);
+  for(let i=0;i<12;i++)assert.equal((await status()).coverage.mode,'stored');
+  assert.equal(f.reads(),1);
+  f.advance(300000);assert((await status()).needsReconcile);
+  opts.recent=[{nativeAt:new Date(start),peer:hash(account+':'+other),key:hash(account+':native'),direction:'out'}];
+  assert((await delta()).gaps.includes('native_unconfirmed'));
+  assert.equal((await status()).needsReconcile,false);
+  opts.revision=hash('different');
+  assert.equal((await status()).needsReconcile,true);
+  f.list.unshift(msg('native','Native reply',true,start));
+  f.thread.updated_time=iso(start);
+  const latest=await delta();
+  assert(latest.complete&&latest.events.some(e=>e.kind==='resolved'));
+  assert.equal(f.posts(),0);
+});
+
+test('an unseen signed echo cannot authorize an automated reply or present as verified unanswered',async()=>{
+  const f=fixture({flags:{nativeReply:hash(account+':echo')}});
+  const event=await f.changes();
+  assert(!event.externalChecked&&!event.templateId);
+  assert.equal(event.unanswered,null);
+  assert.equal(f.posts(),0);
 });
