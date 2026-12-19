@@ -16,7 +16,7 @@ const msg=(id,text,out=false,at=start-10000)=>({id,created_time:iso(at),from:out
 const question='How much does dental implant cost?';
 const random=()=>randomBytes(48).toString('base64url');
 function fixture(opts={}){
-  let clock=start,pending=false,receipt,posts=0,used=false,reads=0;
+  let clock=opts.boot??start,pending=false,receipt,posts=0,used=false,reads=0;
   const token=random(),key=random(),cache=new Map(),list=[msg('a',opts.text??question)];
   const thread={id:'thread',participants:{data:[clinic,person]},updated_time:list[0].created_time,messages:{data:list}};
   const box={seal(type,data){const code=random();cache.set(code,{type,data});return code},
@@ -59,6 +59,7 @@ function fixture(opts={}){
       if(!opts.missingReceipt)list.unshift(row);
       return Response.json({recipient_id:other,message_id:'sent'});
     }});
+  clock=start;
   const call=(path,input,headers={})=>pc({method:input?'POST':'GET',input,
     headers:{authorization:'Bearer '+key,'content-type':'application/json',...headers}},
     new URL('https://fixture.invalid/api/instagram-pc/'+path),(code,r)=>({code,...r}));
@@ -521,7 +522,8 @@ function wideFixture(turns,opts={}){
   f.list.splice(0,1,...messages);
   const query=async()=> (await f.call('changes?since='+iso(start-60000))).data;
   const params=(e,mode='ON')=>({...policy('wide',mode),wide:true,firstQuestion:e.firstReply,
-    inboundIds:e.inboundIds,replyHash:e.replyHash,intentIds:e.intentIds});
+    inboundIds:e.inboundIds,replyHash:e.replyHash,intentIds:e.intentIds,
+    ...(e.infoOnlyVerified?{infoOnlyVerified:true}:{})});
   const claimWide=async(e,extra={})=>startClaim(f,e,{...params(e),...extra});
   const finishWide=(c,extra={})=>f.call('complete',{messageId:c.id,claimToken:c.claimToken,
     action:'reply',...params(c),...extra});
@@ -898,6 +900,98 @@ test('old signed arrival outside a proven truncated peer is isolated, never mark
     assert.equal(p.gaps.includes('signed_unconfirmed'),!isolated);
     assert.equal(p.events.some(e=>e.threadId!==peer&&e.wideCandidate&&e.threadVerified),isolated);
     assert(!p.events.some(e=>e.threadId===peer&&(e.templateId||e.threadVerified)));
+    assert.equal(f.posts(),0);
+  }
+});
+import {inbound as signedInbound} from '../lib/clinic-instagram.mjs';
+const infoQuestion='Hello, can I get more info on this?';
+const infoReply='Yes, I can share more details.'+suffix;
+const infoBoot=start-120000;
+function infoFixture(texts=[infoQuestion],options={}){
+  return wideFixture(texts,{boot:infoBoot,reply:infoReply,...options});
+}
+test('info-only first turn uses the same sealed plan at every gate and never quotes a price',async()=>{
+  for(const texts of [[infoQuestion],['  HELLO,  can I get MORE info ON this? '],[infoQuestion,infoQuestion]]){
+    const f=infoFixture(texts);
+    for(const m of f.opts.arrivals)m.body=m.body.trim();
+    const p=await f.query(),[e]=p.events;
+    assert(p.infoOnlyEnabled&&e.infoOnlyVerified&&e.firstReply&&e.firstContact&&e.threadVerified);
+    assert.deepEqual(e.intentIds,['lofi_info']);assert.equal(e.replyHash,hash(infoReply));
+    assert.equal(e.inboundIds.length,texts.length);
+    for(const change of [{mode:'OFF'},{infoOnlyVerified:undefined},{intentIds:['lofi_whitening']},
+      {activatedAt:iso(start-10000)},{replyHash:hash('overridden')}])
+      assert(!(await f.claimWide(e,change)).data?.claimToken);
+    const c=(await f.claimWide(e)).data;assert(c.infoOnlyVerified&&c.threadVerified);
+    assert.equal((await f.finishWide(c,{infoOnlyVerified:undefined})).code,400);
+    assert.deepEqual((await f.finishWide(c)).data,{status:'sent',verified:true});
+    assert(!(await f.finishWide(c)).data?.verified);assert.equal(f.posts(),1);
+  }
+});
+test('info-only is new, single-intent, ON-only and does not override campaign templates',async()=>{
+  for(const [topic,template] of [['whitening','lofi_whitening'],['general','lofi_meta']]){
+    const f=infoFixture([infoQuestion],{source:{adTopicVerified:true,adTopic:topic}});
+    const [e]=(await f.query()).events;assert.equal(e.templateId,template);assert(!e.infoOnlyVerified);
+    assert.equal((await f.claim(e)).templateId,template);assert.equal(f.posts(),0);
+  }
+  for(const [texts,options] of [
+    [[infoQuestion],{boot:start-10000}],[[infoQuestion],{boot:start-9000}],
+    [[infoQuestion,infoQuestion],{boot:start-12000}],
+    [['Can I get more info on this?']],[[infoQuestion+' I have pain']],[[infoQuestion,'How much?']],
+    [['Hi',infoQuestion]],[[infoQuestion,{out:'Already answered'},infoQuestion]],
+    [[infoQuestion],{source:{adTopic:'unverified'}}],[[infoQuestion],{source:{edited:true}}],
+    [[infoQuestion],{source:{clinicConflict:true}}],[[infoQuestion],{source:{types:['image']}}],
+    [[infoQuestion],{blocked:true}],[[infoQuestion],{flags:{pending:'busy'}}],
+    [[infoQuestion],{flags:{manualUntil:new Date(start+10000)}}],[[infoQuestion],{noName:true}]
+  ]){
+    const f=infoFixture(texts,options);
+    assert(!(await f.query()).events.some(e=>e.templateId),JSON.stringify([texts,options]));
+    assert.equal(f.posts(),0);
+  }
+});
+test('signed shared post requires an unambiguous Instagram permalink and a matching empty provider row',async()=>{
+  const share={type:'share',payload:{url:'https://www.instagram.com/p/fixture_ABC/'}};
+  const row=message=>signedInbound({object:'instagram',entry:[{id:account,messaging:[{
+    sender:person,recipient:clinic,timestamp:start-15000,message:{mid:'w0',...message}
+  }]}]},account)[0];
+  const post=row({attachments:[share]});
+  assert(post.sharedPostVerified);assert(!JSON.stringify(post).includes('fixture_ABC'));
+  for(const m of [{attachments:[share],text:'hi'},{attachments:[share,share]},
+    {attachments:[{...share,type:'image'}]},{attachments:[{type:'reel',payload:{url:'https://www.instagram.com.invalid/p/test/'}}]},
+    {attachments:[share],reply_to:{}},{attachments:[share],is_deleted:true}]){
+    assert(!row(m)?.sharedPostVerified);
+  }
+  for(const variant of ['ok','unknown','unsent','edited','different_id','time','unsupported','attached','later','changed']){
+    const f=infoFixture(['',infoQuestion]);f.opts.arrivals[1]={...post};
+    const card=f.opts.arrivals[1];
+    if(variant==='unknown')delete card.sharedPostVerified;
+    if(variant==='unsent')card.unsent=true;
+    if(variant==='edited')card.edited=true;
+    if(variant==='time')card.at=new Date(start-16000);
+    if(variant==='different_id')card._id=hash('foreign');
+    if(variant==='unsupported')f.list[1].is_unsupported=true;
+    if(variant==='attached')f.list[1].attachments={data:[{id:'file'}]};
+    const p=await f.query(),e=p.events.find(x=>x.infoOnlyVerified);
+    if(!['ok','later','changed'].includes(variant)){
+      assert(!e&&!p.events.some(x=>x.templateId||x.systemVerified),variant);continue;
+    }
+    const system=p.events.find(x=>x.kind==='system');
+    assert(system.systemVerified&&system.direction==='system'&&!system.unanswered&&system.templateId===null);
+    assert(e?.infoOnlyVerified);
+    const c=(await f.claimWide(e)).data;assert(c.infoOnlyVerified);
+    if(variant==='later')f.list.unshift(msg('other','replied',true,start-500));
+    if(variant==='changed')card.edited=true;
+    assert.equal((await f.finishWide(c)).data.verified,variant==='ok');
+    assert.equal(f.posts(),variant==='ok'?1:0);
+  }
+});
+test('context distinguishes reconciliation failures from delivery evidence without unlocking a send',async()=>{
+  for(const reason of ['send_pending','receipt_missing','signed_gap','timestamp_mismatch','ambiguous_order']){
+    const f=fixture({flags:reason==='send_pending'?{pending:'p'}:reason==='receipt_missing'?{receipt:{at:new Date(start),key:hash('missing')}}:{},
+      ...(reason==='signed_gap'?{arrivals:[{_id:hash(account+':a'),at:new Date(start-10000),body:'edited'}]}:{})});
+    if(reason==='timestamp_mismatch')f.thread.updated_time=iso(start-8000);
+    if(reason==='ambiguous_order')f.list.push(msg('b','older',false,start-14000),msg('c','older',false,start-14000));
+    const e=await f.changes(),d=(await f.call('context',targetOf(e))).data;
+    assert.equal(d.checkReason,reason);assert.equal(d.sendStatus,'unknown');assert(!d.complete&&!d.contextId);
     assert.equal(f.posts(),0);
   }
 });
