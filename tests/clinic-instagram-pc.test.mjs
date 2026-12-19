@@ -24,7 +24,7 @@ function fixture(opts={}){
   const db={
     revision:async()=>opts.revision||hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
     mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}else if(row.key===opts.system)row.systemVerified=true},
-    forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags}])),
+    forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags,...opts.peerFlags?.[p]}])),
     signedSince:async()=>opts.signed||[],
     original:async()=>opts.arrivals??(opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}]),
     localCheck:async()=>opts.local||{},
@@ -742,6 +742,51 @@ test('missing or noncurrent profile is never attested; standalone profile does n
 // The extension changes the candidate window only, never the manual reply window.
 import {systemHints} from '../lib/clinic-instagram.mjs';
 const emptyPeer={id:'empty',updated_time:iso(start-1000),participants:{data:[clinic,{id:'333',username:'other_fixture'}]},messages:{data:[]}};
+test('signed but empty conversation stays unresolved without suppressing an independent FAQ',async()=>{
+  const peer=hash(account+':333'),at=new Date(start-1500);
+  const signed=[{thread:peer,_id:hash('empty-latest'),at},{thread:peer,_id:hash('empty-older'),at:new Date(start-6000)}];
+  const opts={extras:[emptyPeer],signed,peerFlags:{[peer]:{lastSigned:at}},reply:answer('location')+suffix};
+  const f=wideFixture(['Hi','Address?'],{...opts});
+  const p=await f.query();
+  assert.equal(p.complete,false);assert.equal(p.partial,true);assert.deepEqual(p.gaps,['no_messages']);
+  const blocked=p.events.find(e=>e.threadId===peer);
+  assert(blocked.needsOriginal&&!blocked.externalChecked&&!blocked.threadVerified&&!blocked.templateId);
+  const e=p.events.find(e=>e.wideCandidate);
+  assert(e?.threadVerified);assert.equal(f.reads(),2);
+  assert.equal((await f.call('status')).data.templateMetrics.isolatedCandidates,1);
+  const c=(await f.claimWide(e)).data;
+  assert(c?.threadVerified);assert.equal((await f.finishWide(c)).data.verified,true);assert.equal(f.posts(),1);
+  for(const change of [
+    {peerFlags:{}},{extras:[{...emptyPeer,messages:undefined}]},
+    {extras:[{...emptyPeer,updated_time:iso(start-3000)}]},
+    {extras:[{...emptyPeer,messages:{data:[],paging:{next:'cursor'}}}]},
+    {extras:[emptyPeer,emptyPeer]},{page:true},
+    {signed:[{...signed[0],_id:hash(account+':w0')}]},
+    {signed:[{...signed[0],thread:hash('other')}]},
+    {signed:[...signed,{...signed[0],_id:'bad'}]}
+  ]){
+    const g=wideFixture(['Location?'],{...opts,...change}),page=await g.query();
+    assert(!page.complete&&!page.events.some(x=>x.threadVerified||x.templateId));assert.equal(g.posts(),0);
+    const {isolatedCandidates,coverageReasons}= (await g.call('status')).data.templateMetrics;
+    assert.equal(isolatedCandidates,0);assert.equal(Object.values(coverageReasons).reduce((a,b)=>a+b,0),1);
+  }
+});
+test('approved generic price turn with greetings preserves the immediate treatment follow-up',async()=>{
+  const out=answer('cost')+suffix,source={adTopicVerified:true,adTopic:'general'};
+  for(const first of [['Hi','How much does it cost?'],['Hello, how much does it cost?'],['How much does it cost?','How much does it cost?']]){
+    const f=wideFixture([...first,{out},'Teeth whitening'],{source,reply:answer('whitening')});
+    const e=(await f.query()).events[0];assert(e.priceFollowupVerified&&!e.firstReply);
+    assert.deepEqual(e.intentIds,['lofi_whitening']);
+    assert.equal((await f.claimWide(e,{mode:'OFF'})).data,null);
+    const c=(await f.claimWide(e)).data;
+    assert.equal((await f.finishWide(c)).data.verified,true);assert.equal(f.posts(),1);
+  }
+  for(const [prompt,reply,topic] of [['How much does it cost?',out,{}],['How much does it cost?',out+'!',source],
+    ['How much does it cost? I have pain',out,source],['How much does it cost?',out,{...source,adTopic:'whitening'}]]){
+    const f=wideFixture(['Hi',prompt,{out:reply},'Teeth whitening'],{source:topic});
+    assert(!(await f.query()).events.some(e=>e.templateId));assert.equal(f.posts(),0);
+  }
+});
 test('a scoped empty peer preserves partial status and permits only a separate verified group',async()=>{
   const f=wideFixture(['Hello','Location?','Location?','Address?'],{extras:[emptyPeer],reply:answer('location')+suffix});
   const p=await f.query(),e=p.events.find(x=>x.wideCandidate);
