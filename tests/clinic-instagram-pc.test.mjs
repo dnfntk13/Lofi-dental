@@ -839,3 +839,20 @@ test('no reliable preview after two provider failures blocks the entire request'
   const response=await f.call('changes?since='+iso(start-20000));
   assert.equal(response.code,503);assert.equal(f.reads(),2);assert.equal(f.posts(),0);
 });
+
+test('old signed arrival outside a proven truncated peer is isolated, never marked collected',async()=>{
+  const peer=hash(account+':333'),id=hash(account+':omitted');
+  const old={...emptyPeer,updated_time:iso(start-5000),messages:{paging:{next:'older'},data:[
+    {...msg('tail','old text',false,start-6000),from:{id:'333',username:'other_fixture'}}
+  ]}};
+  for(const [change,isolated] of [[{},true],[{at:new Date(start-5900)},false],
+    [{thread:hash('unrelated')},false],[{_id:hash(account+':w0')},false]]){
+    const f=wideFixture(['Where is the clinic?'],{extras:[old],signed:[{_id:id,thread:peer,at:new Date(start-12000),...change}]});
+    const p=await f.query();
+    assert(p.partial&&!p.complete&&p.gaps.includes('message_window'));
+    assert.equal(p.gaps.includes('signed_unconfirmed'),!isolated);
+    assert.equal(p.events.some(e=>e.threadId!==peer&&e.wideCandidate&&e.threadVerified),isolated);
+    assert(!p.events.some(e=>e.threadId===peer&&(e.templateId||e.threadVerified)));
+    assert.equal(f.posts(),0);
+  }
+});
