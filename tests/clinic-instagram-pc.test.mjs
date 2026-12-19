@@ -43,7 +43,8 @@ function fixture(opts={}){
       if(path==='/222')return schema.parse({...person,id:opts.profileId||other,name:opts.noName?'':'Test User'});
       if(path==='/thread')return schema.parse(thread);
       assert.equal(path,'/111/conversations');
-      if(opts.missing&&q.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
+      if(opts.heavy&&q.fields.includes('messages.limit(8)'))throw Object.assign(Error(),{reason:'provider_error'});
+      if(opts.missing&&q.fields.includes('messages')&&(opts.bothFail||!q.fields.includes('limit(4)')))throw Object.assign(Error(),{reason:'provider_error'});
       const data=q.after?[]:[...(opts.extras||[]),opts.missing?{...thread,messages:undefined}:thread];
       return schema.parse({data,...(opts.page&&!q.after?{paging:{next:'later',cursors:{after:'cursor'}}}:{})});
     },
@@ -823,4 +824,18 @@ test('a unique, signed attachment can wake verification only; incomplete identit
     if(e.inboundVerified)assert(e.kind==='unknown'&&e.checkedAt&&e.externalChecked&&e.threadVerified&&e.unanswered);
     assert.equal(f.posts(),0);
   }
+});
+
+test('fallback retains compact previews, independent isolation and the two-call list budget',async()=>{
+  const f=wideFixture(['Hi','Address','Location','location'],{heavy:true,extras:[emptyPeer]});
+  const p=await f.query();
+  assert.deepEqual(p.gaps,['no_messages']);assert(p.partial&&!p.complete);
+  assert.equal(f.reads(),3); // full list, compact list, existing profile verification
+  assert.equal(p.events.find(e=>e.wideCandidate).inboundIds.length,4);
+  assert.equal(f.posts(),0);
+});
+test('no reliable preview after two provider failures blocks the entire request',async()=>{
+  const f=fixture({missing:true,bothFail:true});
+  const response=await f.call('changes?since='+iso(start-20000));
+  assert.equal(response.code,503);assert.equal(f.reads(),2);assert.equal(f.posts(),0);
 });
