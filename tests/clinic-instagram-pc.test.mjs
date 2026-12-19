@@ -23,7 +23,7 @@ function fixture(opts={}){
     open(type,code){const c=cache.get(code);assert.equal(c.type,type);return c.data}};
   const db={
     revision:async()=>opts.revision||hash('revision'),recent:async()=>opts.recent||[],removed:async()=>[],signal:async()=>{},
-    mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}},
+    mask:async(a,rows)=>{for(const row of rows)if(row.key===opts.gone){row.unsent=true;row.body=''}else if(row.key===opts.system)row.systemVerified=true},
     forget:async()=>{opts.forget?.()},flags:async(a,peers)=>new Map(peers.map(p=>[p,{blocked:opts.blocked,pending,receipt,...opts.flags}])),
     signedSince:async()=>opts.signed||[],
     original:async()=>opts.arrivals??(opts.unsigned?[]:[{_id:hash(account+':a'),at:new Date(start-10000),types:[],userTextVerified:!opts.card,...opts.source,body:opts.text??question}]),
@@ -44,7 +44,7 @@ function fixture(opts={}){
       if(path==='/thread')return schema.parse(thread);
       assert.equal(path,'/111/conversations');
       if(opts.missing&&q.fields.includes('messages'))throw Object.assign(Error(),{reason:'provider_error'});
-      const data=q.after?[]:[opts.missing?{...thread,messages:undefined}:thread];
+      const data=q.after?[]:[...(opts.extras||[]),opts.missing?{...thread,messages:undefined}:thread];
       return schema.parse({data,...(opts.page&&!q.after?{paging:{next:'later',cursors:{after:'cursor'}}}:{})});
     },
     fetchMeta:async(url,request)=>{
@@ -120,7 +120,7 @@ test('only signed fresh first contact, exact profile and allowed questions may c
     const f=fixture(o),e=await f.changes();
     assert(!e.templateId);assert.equal(await f.claim(e),null);assert.equal(f.posts(),0);
   }
-  const f=fixture();f.advance(290000);assert(!(await f.changes()).templateId);
+  const f=fixture();f.advance(890000);assert(!(await f.changes()).templateId);
   const g=fixture();g.list[0].attachments={data:[{id:'mock'}]};assert(!(await g.changes()).templateId);
   const h=fixture();h.list.push(msg('prior','earlier',true,start-20000));assert(!(await h.changes()).templateId);
   const k=fixture();k.thread.participants={data:[clinic,{id:'444'}]};assert(!(await k.changes()).templateId);
@@ -148,7 +148,7 @@ test('post-claim reply, skip, stale, timeout and mismatched readback are never v
 
 import {answers} from '../lib/clinic-instagram-questions.mjs';
 import {verifiedSource} from '../lib/clinic-instagram.mjs';
-const policy=(templateId,mode='OFF')=>({templateId,mode,firstQuestion:true,activatedAt:iso(start-60000)});
+const policy=(templateId,mode='OFF')=>({extended:true,templateId,mode,firstQuestion:true,activatedAt:iso(start-60000)});
 const startClaim=(f,e,params)=>f.call('claim',{messageId:e.id,threadId:e.threadId,reviewRef:e.reviewRef,version:e.version,...params});
 test('signed website messages reject ads-as-content, reactions, echoes and compound events',()=>{
   const text={text:question};
@@ -545,7 +545,7 @@ test('wide FAQ preserves each event but only the head can claim and send one exa
   assert(p.wideEnabled&&p.complete&&e.wideCandidate);
   assert.equal(p.events.filter(m=>m.wideCandidate).length,1);
   assert.deepEqual(e.inboundIds,p.events.map(m=>m.id).reverse());
-  assert.equal(e.replyHash,hash(reply));assert.equal(e.expiresAt,iso(start+280000));
+  assert.equal(e.replyHash,hash(reply));assert.equal(e.expiresAt,iso(start+880000));
   assert.deepEqual(e.inboundTexts,['Hey!','WHITNING prcie?','adress pls']);
   for(const change of [{mode:'OFF'},{firstQuestion:false},{intentIds:['lofi_implant']},
     {activatedAt:iso(start-19000)},{replyHash:hash('wrong')},{inboundIds:[e.id]}])
@@ -579,7 +579,7 @@ test('unresolved, conflicting, clinical and non-text turns never become a batch'
     ['SureSmile price?'],['Where are you?','I have pain'],['I want an implant','location?'],
     ['How do I book?', 'tomorrow 3 pm?'],['Opening hours on Christmas?'],['Cancel my booking'],
     ['Address?',{out:'a custom price'},'hours?'],['Address?',{out:answer('location')+suffix},'address pls'],
-    ['Hi','Location?','hours?','booking link'],['Veneer price & Rosetta veneer price?']]){
+    ['Hi','Location?','hours?','clinical diagnosis'],['Veneer price & Rosetta veneer price?']]){
     const f=wideFixture(turns);
     assert(!(await f.query()).events[0].wideCandidate);assert.equal(f.posts(),0);
   }
@@ -627,7 +627,7 @@ test('wide requires a fresh complete delta and cannot use a historical review or
   const review=await f.call('changes',null,{'x-clinic-review':e.reviewRef});
   assert(!review.data.events.some(m=>m.wideCandidate));
   assert.equal((await f.claimWide({...e,reviewRef:review.data.events[0].reviewRef})).data,null);
-  f.advance(285000);
+  f.advance(885000);
   assert.equal((await f.claimWide(e)).data,null);
   assert.equal(f.posts(),0);
   for(const options of [{page:true},{signed:[{thread:'missing',_id:'absent',at:new Date(start-9000)}]}]){
@@ -681,7 +681,7 @@ test('latest, time of day, age and unsupported are diagnostic only and do not tr
   assert.equal((await f.query()).events[0].templateReason,'unsupported');
   assert.equal(f.reads(),1);
   const b=fixture({text:'Location?'});
-  b.advance(300000);
+  b.advance(900000);
   assert.equal((await b.changes()).templateReason,'expired');
   const g=fixture({text:'Location?'});
   g.advance(10*3600000);
@@ -736,4 +736,91 @@ test('missing or noncurrent profile is never attested; standalone profile does n
   const f=fixture({text:'Hello'}),c=(await f.call('context',targetOf(await f.changes()))).data;
   assert(c.profileVerified&&!c.priorOutboundVerified);
   assert.equal(f.posts(),0);
+});
+
+// The extension changes the candidate window only, never the manual reply window.
+import {systemHints} from '../lib/clinic-instagram.mjs';
+const emptyPeer={id:'empty',updated_time:iso(start-1000),participants:{data:[clinic,{id:'333',username:'other_fixture'}]},messages:{data:[]}};
+test('a scoped empty peer preserves partial status and permits only a separate verified group',async()=>{
+  const f=wideFixture(['Hello','Location?','Location?','Address?'],{extras:[emptyPeer],reply:answer('location')+suffix});
+  const p=await f.query(),e=p.events.find(x=>x.wideCandidate);
+  assert.deepEqual(p.gaps,['no_messages']);assert(p.partial&&!p.complete&&p.isolatedCoverageEnabled);
+  assert(p.extendedTemplatesEnabled&&p.templateWindowMs===900000);
+  assert.equal(p.events.filter(x=>x.threadVerified).length,4);
+  assert.equal(p.events.find(x=>!x.threadVerified).kind,'unknown');
+  assert.deepEqual(e.intentIds,['lofi_location']);assert.equal(e.inboundIds.length,4);
+  assert.equal((await f.claimWide(e,{extended:false})).code,400);
+  assert.equal((await f.claimWide(e,{activatedAt:iso(start-24000)})).data,null);
+  const c=(await f.claimWide(e)).data;assert(c.threadVerified);
+  assert.equal((await f.finishWide(c)).data.verified,true);
+  assert.equal((await f.finishWide(c)).data.verified,false);
+  const reads=f.reads(),m=(await f.call('status')).data.templateMetrics;
+  assert.equal(f.reads(),reads);assert.equal(m.verified,1);assert.equal(m.attempts,1);
+  assert.equal(m.gaps.no_messages,1);assert.equal(m.candidates,1);assert.equal(m.reasons.not_latest,3);
+  assert(!JSON.stringify(m).includes('Location'));assert.equal(f.posts(),1);
+});
+test('common failure, same-peer missing reply and pagination do not authorize claims',async()=>{
+  const native=peer=>({nativeAt:new Date(start),peer,key:hash(account+':unseen'),direction:'out'});
+  for(const opt of [{extras:[{...emptyPeer,participants:undefined}]},{page:true},{missing:true},
+      {recent:[native(hash(account+':'+other))]},{signed:[{thread:'missing',_id:'absent',at:new Date(start-9000)}]}]){
+    const f=wideFixture(['Location?'],opt),p=await f.query();
+    assert(!p.complete&&!p.events.some(e=>e.templateId||e.threadVerified));assert.equal(f.posts(),0);
+  }
+  const f=wideFixture([question],{recent:[native(hash(account+':333'))]});
+  const p=await f.query(),e=p.events[0];assert(p.partial&&e.threadVerified&&e.templateId==='lofi_implant');
+  const c=await f.claim(e);assert(c.threadVerified);f.opts.flags.manualUntil=new Date(start+60000);
+  assert.equal((await f.complete(c)).data.status,'skipped');
+  assert.equal(f.posts(),0);
+});
+test('entire 8-line turn, multiple intents, first arrival expiry and no renewal by newer messages',async()=>{
+  const f=wideFixture(['Hi','Location','Location','Address?','opening hours','booking link','booking link','implant cost?']);
+  const e=(await f.query()).events[0];assert.equal(e.inboundIds.length,8);
+  assert.deepEqual(e.intentIds,['lofi_location','lofi_hours','lofi_booking','lofi_implant']);
+  assert.equal(e.expiresAt,iso(start+855000));assert.equal((await f.claimWide(e,{mode:'OFF'})).data,null);
+  f.advance(854999);const c=(await f.claimWide(e)).data;assert(c);f.advance(1);
+  assert(!(await f.finishWide(c)).data?.verified);assert.equal(f.posts(),0);
+  assert(!(await f.query()).events.some(x=>x.templateId));
+  const g=fixture();g.advance(300001);assert((await g.changes()).templateId);
+  g.advance(589999);assert(!(await g.changes()).templateId);
+  for(const last of ['I have pain','SureSmile price','approval please','I need a discount']){
+    const x=wideFixture(['Hi','Location?','Location?',last]);
+    assert(!(await x.query()).events.some(y=>y.templateId));
+  }
+});
+test('an immediate price clarification allows the specific follow-up only, with no repeated prompt',async()=>{
+  const f=wideFixture(['How much?',{out:'What are your dental concerns?'},'Teeth whitning'],{reply:answer('whitening')});
+  const e=(await f.query()).events[0];assert(e.priceFollowupVerified&&!e.firstReply&&e.previousIntent==='price');
+  assert.equal((await f.claimWide(e,{mode:'OFF'})).data,null);
+  const c=(await f.claimWide(e)).data;assert(c.priceFollowupVerified);
+  assert.equal((await f.finishWide(c)).data.verified,true);
+  for(const a of [['whitening'],['Hi',{out:'What are your dental concerns?'},'whitening'],
+    ['How much?',{out:'custom offer'},'whitening'],['How much?',{out:'What are your dental concerns?'},'whitening safe?']]){
+    const x=wideFixture(a);assert(!(await x.query()).events.some(y=>y.templateId));
+  }
+});
+test('only content-free, signed markers are separated, never an unknown or an attachment',async()=>{
+  const event={timestamp:start-20000,sender:person,recipient:clinic,referral:{source:'ADS',ad_id:'123'},message:{mid:'ad',ad_card:true}};
+  const hints=e=>systemHints({object:'instagram',entry:[{id:account,messaging:[e]}]},account);
+  const [hint]=hints(event);assert.equal(hint.peer,hash(account+':'+other));
+  for(const message of [{mid:'ad'},{...event.message,text:'hello'},{...event.message,attachments:[{}]},{...event.message,is_deleted:true}])
+    assert.equal(hints({...event,message}).length,0);
+  assert.equal(hints({...event,sender:clinic}).length,0);
+  for(const proof of [true,false]){
+    const f=fixture({system:proof?hint.key:null});
+    f.list.push(msg('ad','',false,start-20000));
+    const p=(await f.call('changes?since='+iso(start-30000))).data;
+    assert.equal(p.events.some(e=>e.kind==='system'&&e.systemVerified),proof);
+    assert.equal(p.events.some(e=>!!e.templateId),proof);
+    assert.equal(f.posts(),0);
+  }
+});
+test('a unique, signed attachment can wake verification only; incomplete identity and timestamps cannot',async()=>{
+  const at=new Date(start-10000),s={_id:hash(account+':w0'),thread:hash(account+':'+other),at,inboundVerified:true};
+  for(const change of [{},{inboundVerified:false},{edited:true},{at:new Date(start-11000)}]){
+    const f=wideFixture([''],{signed:[{...s,...change}]});
+    const e=(await f.query()).events[0];assert(!e.templateId&&e.needsOriginal);
+    assert.equal(!!e.inboundVerified,!Object.keys(change).length);
+    if(e.inboundVerified)assert(e.kind==='unknown'&&e.checkedAt&&e.externalChecked&&e.threadVerified&&e.unanswered);
+    assert.equal(f.posts(),0);
+  }
 });
