@@ -995,3 +995,59 @@ test('context distinguishes reconciliation failures from delivery evidence witho
     assert.equal(f.posts(),0);
   }
 });
+test('only a strictly older tie behind the verified reply can supply a manual current-only excerpt',async()=>{
+  for(const variant of ['short','limited','older-page','native','receipt','multiple']){
+    const paths=[];
+    const c=await historyCase((f,o)=>{
+      f.list[3].created_time=f.list[2].created_time;
+      if(variant==='short')f.list.length=4;
+      if(variant==='older-page')f.thread.messages.paging={next:'more'};
+      if(variant==='native')o.flags.nativeReply=hash(account+':prior0');
+      if(variant==='multiple')f.list[6].created_time=f.list[5].created_time;
+      if(variant==='receipt'){
+        o.flags.attemptAt=new Date(start-21000);
+        o.flags.receipt={key:hash(account+':prior0'),at:new Date(start-19000)};
+      }
+    },{onRead:path=>paths.push(path)});
+    assert.deepEqual(paths,['/111/conversations','/thread','/222']);
+    assert.equal(c.checkReason,'prior_tie_isolated',variant);
+    assert(c.priorTieIsolated&&c.historyLimited&&!c.complete&&!c.replyEnabled&&!c.contextId);
+    assert(c.userTextVerified&&c.currentTextVerified&&c.profileVerified&&c.priorOutboundVerified);
+    assert(c.latest&&!c.changed&&!c.needsOriginal&&c.externalChecked&&c.unanswered&&!c.cancelled&&!c.hasLater);
+    assert.equal(c.sendStatus,'none');
+    assert.equal(c.text,'New question');
+    assert.deepEqual(c.history,[{direction:'outbound',at:iso(start-20000),text:'Previous',attachment:false}]);
+    assert.equal(c.priorOutboundHash,hash('Previous'));
+  }
+});
+test('historical tie isolation cannot bypass other gaps, same-second turns or uncertain delivery',async()=>{
+  for(const change of [
+    f=>{f.list[1].created_time=f.list[0].created_time},
+    f=>{f.list[1].created_time=iso(start-10000);f.list[0].created_time=iso(start-9950)},
+    f=>{f.list[2].created_time=f.list[1].created_time},
+    f=>{f.list[2].created_time=iso(start-19999)},
+    f=>{f.list[1]=msg('other','second question',false,start-16000)},
+    f=>{f.list[1].is_deleted=true},f=>{f.list[0].is_deleted=true},
+    f=>{f.list[1].attachments={data:[{}]}},f=>{f.list[3].is_unsupported=true},
+    f=>{f.list[0].message='changed'},f=>{f.list[2].to.data=[]},
+    f=>{f.list.unshift(msg('later','already answered',true,start-1000));f.thread.updated_time=iso(start-1000)},
+    f=>{f.thread.updated_time=iso(start-2000)},
+    (f,o)=>{o.flags.pending='pending'},(f,o)=>{o.flags.blocked=true},
+    (f,o)=>{o.flags.nativeReply=hash(account+':prior2')},
+    (f,o)=>{o.flags.attemptAt=new Date(start-21000)},
+    (f,o)=>{o.flags.receipt={key:hash('unknown'),at:new Date(start-1000)}},
+    (f,o)=>{o.flags.attemptAt=new Date(start-18000);o.flags.receipt={key:hash(account+':prior0'),at:new Date(start-17000)}},
+    (f,o)=>{o.flags.manualUntil=new Date(start+2000)},(f,o)=>{o.local.blocked=true},
+    (f,o)=>{o.flags.lastSigned=new Date(start-8000)},(f,o)=>{o.local.latest=null},
+    (f,o)=>{o.unsigned=true},(f,o)=>{o.noName=true},(f,o)=>{o.card=true},
+    (f,o)=>{o.arrivals=[{_id:hash(account+':missing'),body:'New question',at:new Date(start-10000)}]}
+  ]){
+    const c=await historyCase((f,o)=>{
+      f.list[5].created_time=f.list[4].created_time;
+      change(f,o);
+    });
+    assert(!c.priorTieIsolated&&!c.currentTextVerified&&!c.priorOutboundVerified,String(change));
+    assert(!c.contextId&&!c.replyEnabled&&!c.complete);
+    if(!c.cancelled&&!c.sameTimeGroup)assert.equal(c.sendStatus,'unknown',String(change));
+  }
+});
