@@ -76,6 +76,13 @@ test('Gmail read-only, archived/read messages, exact thread identity, no draft o
   const list=await originalPage(client,{});
   assert.equal(list.items.length,1);
   assert.equal(list.total,2);
+  for(const [filter,expression] of [['in','-in:sent'],['out','in:sent']]) {
+    const fake={...client,search(c,cb){
+      assert.deepEqual(c.at(-1),['X-GM-RAW',expression+' newer_than:7d']);
+      cb(null,[]);
+    }};
+    await originalPage(fake,{filter,query:'newer_than:7d'});
+  }
   const data=await originalPage(client,{id});
   assert.equal(data.status,'answered');
   assert.deepEqual(data.messages.map(m=>m.direction),['in','out']);
