@@ -25,7 +25,7 @@ test('all approved insurance-specific prices remain exact, without invented unit
     assert.equal(price.valueAddedTaxIncluded, undefined);
     assert.match(offer.name, index % 2 === 0 ? /with active NHIS/ : /without NHIS/);
     assert.match(offer.description, /does not mean all listed services are insured/);
-    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth · estimate','Per tooth for the full course of treatment'];
+    const units = ['Per visit','Per 15-minute cycle','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth','Per tooth for the full course of treatment'];
     assert.equal(offer.itemOffered.description, units[Math.floor(index / 2)]);
   });
 });
@@ -104,12 +104,20 @@ test('both tables and their structured fees agree for each treatment and insuran
         const amounts = amountsFor(spec);
         assert.deepEqual(amounts, amountsFor(expected[j].priceSpecification));
         assert.equal(spec.priceCurrency, 'KRW');
-        assert.equal(!!spec.name, id === 'root-canal' && j === 0);
-        const prefix = id === 'root-canal' && j === 0 ? (lang === 'en' ? 'Around ' : '약 ') : '';
+        const approximate = j === 0 && (id === 'root-canal' ||
+          (lang === 'en' && ['checkup-cleaning', 'extraction'].includes(id)));
+        assert.equal(!!spec.name, approximate);
+        const prefix = approximate ? (lang === 'en' ? 'Around ' : '약 ') : '';
         assert.equal(columns[j], prefix + amounts.map(n => '₩' + n.toLocaleString('en-US')).join('–'));
         assert.ok(offer.url.endsWith('#' + id));
         assert.ok(row.includes(offer.itemOffered.description));
       }
     }
   }
+});
+
+test('English visit guide qualifies only the insured checkup price', () => {
+  const visit = fs.readFileSync(new URL('english-dentist-seoul.html', root), 'utf8');
+  assert.ok(visit.includes('the fee is <strong>around ₩26,000</strong>'));
+  assert.ok(visit.includes('the fee is <strong>₩80,000 per visit</strong>'));
 });

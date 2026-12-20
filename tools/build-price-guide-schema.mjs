@@ -38,23 +38,25 @@ for (const [lang, t] of Object.entries(copy)) {
   const i = lang === 'en' ? 0 : 1;
   const alternate = i === 0 ? 'ko' : 'en';
   const url = origin + paths[lang];
+  const modified = lang === 'en' ? '2026-12-20' : reviewed;
+  const approximate = (fee, column) => column === 0 && fee.approximateWithNHIS?.includes(lang);
   const offers = fees.flatMap(fee => fee.prices.map(([low, high], j) => {
     const enrollment = i === 0 ? ['with active NHIS', 'without NHIS'][j] : [t.insured,t.uninsured][j];
     return {
       '@type': 'Offer', '@id': url + '#' + fee.id + (j === 0 ? '-with-knhi' : '-without-knhi'),
       name: fee.names[i] + ' — ' + enrollment, url: url + '#' + fee.id, description: t.conditions, offeredBy: clinic,
       itemOffered: { '@type': 'Service', identifier: fee.id, name: fee.names[i], description: fee.unit[i], provider: clinic },
-      priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(fee.approximate?.[j] ? {name: i === 0 ? 'Approximate fee' : '예상 비용'} : {}), ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
+      priceSpecification: { '@type': 'PriceSpecification', priceCurrency: 'KRW', ...(approximate(fee, j) ? {name: i === 0 ? 'Approximate fee' : '예상 비용'} : {}), ...(high === undefined ? {price: low} : {minPrice: low, maxPrice: high}), description: fee.unit[i] + ' · ' + enrollment }
     };
   }));
   const schema = { '@context': 'https://schema.org', '@graph': [
-    { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: reviewed, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
+    { '@type': 'WebPage', '@id': url, name: t.title, url, inLanguage: lang, dateModified: modified, mainEntity: { '@id': url + '#price-catalog' }, about: clinic },
     { '@type': 'Dentist', ...clinic, name: t.brand, url: origin, address: { '@type': 'PostalAddress', streetAddress: '3F, 49 Apgujeong-ro 28-gil', addressLocality: 'Gangnam-gu', addressRegion: 'Seoul', addressCountry: 'KR' }, hasOfferCatalog: { '@id': url + '#price-catalog' } },
     { '@type': 'OfferCatalog', '@id': url + '#price-catalog', name: t.table, description: t.conditions, numberOfItems: offers.length, itemListElement: offers },
     { '@type': 'FAQPage', '@id': url + '#price-questions', inLanguage: lang, mainEntity: questions.map(q => ({ '@type': 'Question', '@id': url + '#' + q.id, name: q[lang][0], acceptedAnswer: { '@type': 'Answer', text: q[lang][1] } })) }
   ] };
   const rows = fees.map(fee => {
-    const columns = fee.prices.map((range, j) => '<td>' + (fee.approximate?.[j] ? (i === 0 ? 'Around ' : '약 ') : '') + range.map(n => '<span>₩' + n.toLocaleString('en-US') + '</span>').join('–<wbr>') + '</td>').join('');
+    const columns = fee.prices.map((range, j) => '<td>' + (approximate(fee, j) ? (i === 0 ? 'Around ' : '약 ') : '') + range.map(n => '<span>₩' + n.toLocaleString('en-US') + '</span>').join('–<wbr>') + '</td>').join('');
     return '<tr id="' + fee.id + '"><th scope="row">' + escape(fee.names[i]) + '<small>' + escape(fee.unit[i]) + '</small></th>' + columns + '</tr>';
   });
   const html = `<!doctype html>

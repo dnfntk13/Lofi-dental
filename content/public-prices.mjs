@@ -1,16 +1,16 @@
 // Standard website fees in KRW. Each price column is [amount] or [low, high].
 export const reviewed = '2026-12-17';
 export const fees = [
-  { id: 'checkup-cleaning', names: ['Checkup and cleaning (including weekends)', '검진·스케일링'], unit: ['Per visit', '1회 방문'], prices: [[26000], [80000]] },
+  { id: 'checkup-cleaning', names: ['Checkup and cleaning (including weekends)', '검진·스케일링'], unit: ['Per visit', '1회 방문'], prices: [[26000], [80000]], approximateWithNHIS: ['en'] },
   { id: 'whitening', names: ['Teeth whitening', '치아 미백'], unit: ['Per 15-minute cycle', '15분 1사이클'], prices: [[120000], [120000]] },
   { id: 'fillings', names: ['Cavity filling', '충치 충전'], unit: ['Per tooth', '치아 1개'], prices: [[100000,150000], [100000,150000]] },
   { id: 'crowns', names: ['Dental crown', '크라운'], unit: ['Per tooth', '치아 1개'], prices: [[400000,500000], [400000,500000]] },
   { id: 'veneers', names: ['Veneer', '라미네이트'], unit: ['Per tooth', '치아 1개'], prices: [[200000,450000], [200000,450000]] },
   { id: 'dental-implants', names: ['Dental implant', '임플란트'], unit: ['Per tooth', '치아 1개'], prices: [[700000,900000], [700000,900000]] },
-  { id: 'extraction', names: ['Tooth extraction', '발치'], unit: ['Per tooth · estimate', '치아 1개 · 예상 비용'], prices: [[20000], [80000,100000]] },
+  { id: 'extraction', names: ['Tooth extraction', '발치'], unit: ['Per tooth', '치아 1개 · 예상 비용'], prices: [[20000], [80000,100000]], approximateWithNHIS: ['en'] },
   { id: 'root-canal', names: ['Root canal treatment', '신경치료(근관치료)'],
     unit: ['Per tooth for the full course of treatment', '치아 1개당 전체 과정'],
-    prices: [[80000], [300000]], approximate: [true, false] },
+    prices: [[80000], [300000]], approximateWithNHIS: ['en', 'ko'] },
 ];
 
 export const questions = [
