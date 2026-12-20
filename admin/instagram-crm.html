@@ -4,19 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <meta name="robots" content="noindex,nofollow">
-  <title>Instagram CRM · 로우파이 치과</title>
+  <title>상담 CRM · 로우파이 치과</title>
   <link rel="stylesheet" href="/admin/instagram-crm.css">
   <script defer src="/admin/instagram-crm.js"></script>
+  <script defer src="/admin/instagram-crm.consult.js"></script>
 </head>
 <body>
   <header>
     <a href="/admin"><img src="/assets/lofi-logo-violet.png" alt="로우파이 치과 관리자"></a>
     <nav aria-label="관리자 메뉴">
       <a href="/admin/calendar">Calendar</a><a href="/admin/patients">Patients</a>
-      <a href="/admin/insights">Insights</a><a href="/admin/instagram-crm" aria-current="page">Instagram CRM</a>
+      <a href="/admin/insights">Insights</a><a href="/admin/instagram-crm" aria-current="page">상담 CRM</a>
     </nav>
   </header>
   <main>
+    <div class="channelSwitch" role="group" aria-label="상담 채널">
+      <button type="button" data-source="instagram" aria-pressed="true">Instagram</button>
+      <button type="button" data-source="web" aria-pressed="false">웹 문의</button>
+      <button type="button" data-source="email" aria-pressed="false">이메일</button>
+      <button type="button" data-source="gmail" aria-pressed="false">Gmail 원메일</button>
+    </div>
+    <div id="igPane">
     <div class="intro">
       <div><h1>Instagram CRM</h1><p>@lofi_esthetic_dentistry</p></div>
       <div class="actions">
@@ -73,6 +81,35 @@
       </section>
     </div>
     <footer>한국 시간 · 읽음은 병원 CRM에서만 기록합니다. 마지막으로 받은 메시지에 답장하지 않은 대화는 미답으로 표시합니다.</footer>
+    </div>
+    <div id="consultPane" hidden>
+      <div class="intro">
+        <div><h1 id="consultTitle">웹 문의</h1><p id="consultScope"></p></div>
+        <button id="consultRefresh" type="button">새로고침</button>
+      </div>
+      <p id="consultStatus" role="status"></p>
+      <div id="consultGrid">
+        <section class="consultList" aria-label="문의 목록">
+          <form id="consultSearch" role="search">
+            <input type="search" id="consultQuery" maxlength="160" autocomplete="off" aria-label="문의 검색">
+            <button>검색</button>
+            <select id="consultFilter" aria-label="상태 필터"></select>
+          </form>
+          <div class="scroll"><div id="consultRows"></div>
+            <button type="button" id="consultMore" hidden>더 보기</button>
+          </div>
+        </section>
+        <section class="consultChat" aria-label="문의 상세">
+          <div class="bar">
+            <button type="button" id="consultBack">← 목록</button>
+            <h2 tabindex="-1" id="consultPerson">대화 상세</h2>
+            <a target="_blank" rel="noopener noreferrer" id="consultOpen" hidden></a>
+          </div>
+          <div id="consultDetail" class="scroll"></div>
+        </section>
+      </div>
+      <footer>한국 시간 · 미답은 마지막 수신 뒤 같은 대화에서 답장이 확인되지 않은 상태입니다. 다른 채널에서 답했는지 확인해 주세요.</footer>
+    </div>
   </main>
   <dialog id="viewer" aria-label="첨부 미리보기">
     <div class="bar"><strong id="fileTitle">첨부</strong><button id="closeFile">닫기</button></div>

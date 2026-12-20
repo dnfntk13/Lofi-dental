@@ -25,6 +25,8 @@ import { MongoClient } from "mongodb";
 import { clinicStore, createClinicInstagram } from './lib/clinic-instagram.mjs';
 import nodemailer from "nodemailer";
 import Imap from "imap";
+import { clinicConsultations, indexConsultations } from "./lib/clinic-consultations.mjs";
+import { originalMailbox } from "./lib/clinic-original-mail.mjs";
 import { parseConversationEmail, pendingMailboxUids } from "./lib/imap-conversation-parser.mjs";
 import { analyzeInstagramScreenshots } from "./lib/instagram-screenshot.mjs";
 import { getAdminAiModel, adminAiRequestOptions, parseAdminAiJson } from "./lib/admin-ai-model.mjs";
@@ -1531,6 +1533,34 @@ async function saveOrUpdateEmailThread(email, reservationId, messageData) {
   await mkdir(dataDir, { recursive: true });
   await writeFile(emailThreadsPath, JSON.stringify(threads, null, 2), "utf-8");
 }
+
+// CRM views never start an import or use the limited patient/booking lists.
+async function loadConsultationIndex() {
+  const [mail, inbox] = await Promise.all([getEmailThreadsCollection(), getInboxCollection()]);
+  async function local(file) {
+    try { return JSON.parse(await readFile(file, "utf8")); }
+    catch (e) { if (e.code === "ENOENT") return []; throw e; }
+  }
+  const [threads, records] = await Promise.all([
+    mail ? mail.aggregate([{ $project: { _id: 0, email: 1, messages: {
+      $map: { input: "$messages", as: "m", in: {
+        ...Object.fromEntries(["type","channel","source","content","displayName","messageId","mailbox",
+          "deliveryStatus","receivedAt","sentAt","createdAt","subject","id","date","time","concerns"]
+          .map(field => [field, "$$m." + field])),
+        fileCount: { $cond: [{ $isArray: "$$m.attachments" }, { $size: "$$m.attachments" }, 0] }
+      } }
+    } } }]).toArray() : local(emailThreadsPath),
+    inbox ? inbox.find({}, {projection:{_id:0,id:1,email:1,name:1,source:1,chatSessionId:1,
+      "measurement.event":1,confirmedSlot:1,createdAt:1,updatedAt:1,date:1,time:1,concerns:1}})
+      .sort({createdAt:-1}).toArray() : local(inboxPath)
+  ]);
+  return indexConsultations(threads, records, getStoredMessageChannel);
+}
+const consultations = clinicConsultations({
+  loadIndex: loadConsultationIndex, challenge: requestAuth,
+  mailbox: originalMailbox({host:imapHost, user:imapUser, pass:imapPass, port:imapPort,
+    connect: options => new Imap(options)})
+});
 
 function getStoredMessageChannel(message) {
   const channel = String(message?.channel || "").toLowerCase();
@@ -3915,6 +3945,7 @@ createServer(async (request, response) => {
   const basicAuthorized = isAuthorized(request);
   const sessionAuthorized = hasAdminSession(request);
   const adminAuthorized = basicAuthorized || sessionAuthorized;
+  if (await consultations(request, response, requestUrl, adminAuthorized)) return;
   if (await clinicInbox(request, response, requestUrl, adminAuthorized)) return;
   let setCookieHeader;
 

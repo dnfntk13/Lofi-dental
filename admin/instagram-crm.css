@@ -179,3 +179,34 @@ article.out{margin-right:42px}
 .modes button{flex:1 0 auto;padding:6px;min-height:40px}
 .firstContact{display:inline-block;background:var(--brand);color:white;border-radius:7px;padding:2px 6px;font-size:12px;font-weight:600;margin-right:6px}
 @media(max-width:360px){.modes{margin-inline:8px}.modes button{padding-inline:4px}}
+
+.channelSwitch{display:flex;gap:4px;margin:10px 0 0;flex-wrap:wrap}
+.channelSwitch button{background:transparent;border:0;color:var(--muted)}
+.channelSwitch button[aria-pressed=true]{background:var(--brand);color:white}
+#consultScope{max-width:80ch;overflow-wrap:anywhere}
+#consultStatus{color:var(--muted);font-size:13px;margin:0 0 10px}
+#consultGrid{display:grid;grid-template-columns:minmax(315px,34%) minmax(0,1fr);background:white;border-radius:18px;border:1px solid var(--line);overflow:hidden;height:max(430px,calc(100dvh - 265px))}
+.consultList{border-right:1px solid var(--line)}
+#consultSearch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:12px;border-bottom:1px solid var(--line)}
+#consultSearch input,#consultFilter{font:inherit;color:inherit;font-size:16px;border-radius:12px;border:1px solid var(--line);min-width:0;padding:8px 12px;min-height:44px;background:#f7f7fb}
+#consultFilter{grid-column:1/-1}
+#consultMore,.consultOlder{display:block;margin:12px auto}
+#consultOpen{font-size:14px;text-decoration:none;color:var(--brand);padding:11px 8px;font-weight:600}
+#consultPerson{min-width:0;flex:1}
+#consultPane{overflow-wrap:anywhere}
+#consultGrid .badge,#consultGrid .note{margin:0 6px 0 0}
+#consultDetail{background:#fcfcff;padding:12px 20px}
+#consultDetail .bubble{margin-top:6px;max-width:100%}
+#consultBack{display:none}
+@media(max-width:740px){
+  .channelSwitch{display:grid;grid-template-columns:repeat(4,auto);gap:0}
+  .channelSwitch button{padding:5px 2px;font-size:clamp(11px,3.3vw,14px)}
+  #consultRefresh,#consultBack,#consultOpen{flex:none;padding:9px 6px;font-size:13px}
+  #consultPerson{font-size:14px}
+  #consultGrid{display:block;height:max(420px,calc(100dvh - 300px))}
+  .consultList,.consultChat{height:100%;border:0}
+  #consultGrid:not(.selected) .consultChat,#consultGrid.selected .consultList{display:none}
+  #consultGrid.selected{position:fixed;inset:0;z-index:4;height:100dvh;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  #consultBack{display:block}
+  #consultDetail{padding:10px 14px}
+}

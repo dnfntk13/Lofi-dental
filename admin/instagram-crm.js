@@ -353,6 +353,7 @@ el('dropFile').onclick=()=>{
 };
 el('filePreview').onclick=()=>{const f=files.get(peer);if(f)showFile(f.file,f.file.name)};
 document.addEventListener('paste',e=>{
+  if(el('igPane')?.hidden)return;
   if(peer&&e.clipboardData?.files.length&&!el('viewer').open&&e.target!==el('search')){
     e.preventDefault();choose(e.clipboardData.files,peer);
   }
@@ -364,6 +365,7 @@ document.addEventListener('dragover',e=>{
 });
 document.addEventListener('dragleave',()=>el('inbox').classList.remove('dragging'));
 document.addEventListener('drop',e=>{
+  if(el('igPane')?.hidden)return;
   el('inbox').classList.remove('dragging');
   if(!e.dataTransfer.files.length)return;
   e.preventDefault();if(e.target.closest('.right')&&!el('viewer').open)choose(e.dataTransfer.files,peer);
@@ -670,6 +672,7 @@ async function openDetail(older=false,keep=false,fresh=keep){
 }
 function view(){return {latest:detail.latest,inbound:detail.inbound,version:detail.version}}
 async function readVisible(){
+  if(el('igPane')?.hidden)return;
   const t=current();
   if(Date.now()<providerPause||!t||!t.unread||!detail?.inbound||!detail.latest||reading||document.hidden||!document.hasFocus())return;
   const m=messages.get(detail.inbound);
@@ -799,7 +802,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncRemov
 // Check the local signed-delivery revision without polling Graph for unchanged inboxes.
 let deliveryRevision='',polling=false,refreshDue=false;
 async function pollReceipts(){
-  if(document.hidden||polling)return;
+  if(document.hidden||el('igPane')?.hidden||polling)return;
   polling=true;
   try{
     const data=await api('/inbox/revision');
@@ -834,7 +837,7 @@ setInterval(()=>{refreshDrafts();if(peer)compose();if(!loading&&Date.now()>=prov
 // chats every minute or interrupting composition/attachments.
 let nextReconcile=Date.now()+300000;
 setInterval(()=>{
-  if(!document.hidden&&Date.now()>=nextReconcile){
+  if(!document.hidden&&!el('igPane')?.hidden&&Date.now()>=nextReconcile){
     nextReconcile=Date.now()+300000;
     refreshDue=true;checkArrivals();
   }
