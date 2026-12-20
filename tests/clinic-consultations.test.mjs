@@ -57,7 +57,7 @@ test('Gmail read-only, archived/read messages, exact thread identity, no draft o
   assert.equal(allMail(boxes),'[Gmail]/Archive');
   const client={serverSupports:()=>true,getBoxes:cb=>cb(null,boxes),
     openBox(folder,readOnly,cb){assert.equal(readOnly,true);cb(null,{})},
-    search(criteria,cb){assert.ok(criteria.includes('!DRAFT'));assert.ok(!criteria.includes('UNSEEN'));cb(null,[1,2])},
+    search(criteria,cb){assert.ok(criteria.includes('UNDRAFT'));assert.ok(!criteria.includes('UNSEEN'));cb(null,[1,2])},
     fetch(ids,options){
       assert.equal(options.markSeen,false);
       const emitter=new EventEmitter();

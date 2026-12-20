@@ -16,6 +16,9 @@
     failed:'발신 실패',outbound:'발신',candidate:'미답 후보',check:'대화 확인',in:'수신',out:'발신'};
   const dirs={in:'수신',out:'발신',auto:'자동 안내',booking:'예약 요청',unknown:'확인 필요'};
   const errors={mailbox_unconfigured:'병원 Gmail 연결 설정을 확인해 주세요.',mailbox_folder:'Gmail 전체보관함을 확인할 수 없습니다.',
+    mailbox_auth:'Gmail 계정 인증 실패 · 원메일 확인이 필요합니다.',mailbox_tls:'Gmail 보안 연결을 확인할 수 없습니다.',
+    mailbox_connect:'Gmail 연결 실패',mailbox_getBoxes:'메일함 목록 조회 실패',mailbox_openBox:'전체보관함 접근 실패',
+    mailbox_search:'Gmail 검색 실패',mailbox_fetch:'메일 수신 실패',mailbox_parse:'원메일 형식을 확인할 수 없습니다.',
     mailbox_busy:'다른 메일 조회가 진행 중입니다.',mailbox_timeout:'Gmail 조회 시간이 지났습니다.',
     mailbox_incomplete:'Gmail 조회가 완료되지 않았습니다.',auth:'관리자 로그인이 필요합니다.'};
   const format=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
