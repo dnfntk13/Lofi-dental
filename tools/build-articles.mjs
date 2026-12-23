@@ -56,6 +56,10 @@ for (const lang of ['en', 'ko']) {
   for (const [index, a] of articles.entries()) {
     const c = a[lang], url = href(lang, a.slug), alternate = href(other, a.slug), i = lang === 'ko' ? 1 : 0;
     const modified = a.updated ?? updated;
+    const showConcourse = lang === 'en' && ['english-dental-consultation-seoul', 'dental-implant-visits-seoul'].includes(a.slug);
+    const appointmentLink = showConcourse
+      ? '<div><a class="journal-text-link" href="https://www.concourse.to/en/clinics/lofi-esthetic-dentistry?utm_source=lofiesthetic.com&amp;utm_medium=referral&amp;utm_campaign=lofi_article" target="_blank" rel="noopener">Ask Concourse about appointment dates at lofi</a></div>'
+      : '';
     const video = a.consultationVideo?.[lang];
     const videoSection = video ? `<aside class="journal-clinic" aria-label="${esc(video.title)}"><h2>${esc(video.title)}</h2><p>${esc(video.summary)}</p><a href="${esc(a.consultationVideo.url)}">${esc(video.link)} ↗</a></aside>` : '';
     const schema = { '@type': 'Article', headline: c.title, description: c.description, inLanguage: lang, dateModified: modified, image: origin + '/assets/story/' + a.image, mainEntityOfPage: origin + url, author: { '@type': 'Organization', '@id': origin + '/#clinic', name: 'lofi esthetic dentistry', url: origin }, publisher: { '@id': origin + '/#clinic', '@type': 'Dentist', name: 'lofi esthetic dentistry', url: origin } };
@@ -74,10 +78,10 @@ for (const lang of ['en', 'ko']) {
     const review = reviewForEdition(url, digest, reviewLedger, lang);
     const graph = [schema, breadcrumb, review.page];
     const creditDate = reviewLedger[url][digest].creditPublishedOn;
-    lastModified.set(url, [modified, creditDate].sort().at(-1));
+    lastModified.set(url, [modified, creditDate, showConcourse ? '2026-12-23' : ''].sort().at(-1));
     const article = body.replace('<div class="journal-answer">', review.html + '<div class="journal-answer">');
     write(url, head(lang, c.title, c.description, url, alternate, graph, c.visitCard ?? a.image) + header(lang, alternate) + `<main id="main" class="journal-main">${article}
-<aside class="journal-cta"><h2>${t.cta}</h2><p>${t.ctaBody}</p><a class="journal-button" href="/reservation/${lang === 'ko' ? '?lang=ko' : ''}">${t.book} ↗</a> <a class="journal-text-link" href="${lang === 'ko' ? '/price-guide-ko.html' : '/price-guide.html'}">${lang === 'ko' ? '진료비 안내' : 'Treatment fees'}</a></aside><section class="journal-related" aria-labelledby="related-title"><h2 id="related-title">${t.related}</h2>${cards(lang, related)}</section></main>` + footer(lang));
+<aside class="journal-cta"><h2>${t.cta}</h2><p>${t.ctaBody}</p><a class="journal-button" href="/reservation/${lang === 'ko' ? '?lang=ko' : ''}">${t.book} ↗</a> <a class="journal-text-link" href="${lang === 'ko' ? '/price-guide-ko.html' : '/price-guide.html'}">${lang === 'ko' ? '진료비 안내' : 'Treatment fees'}</a>${appointmentLink}</aside><section class="journal-related" aria-labelledby="related-title"><h2 id="related-title">${t.related}</h2>${cards(lang, related)}</section></main>` + footer(lang));
   }
   if (inventory || checkOnly) continue;
   const file = path.join(root, lang === 'en' ? 'english/index.html' : 'index.html');
