@@ -36,7 +36,8 @@ test('English consultation explains who, location, hours, confirmation and treat
   const dentist = schema(guide).mainEntity;
   for (const field of ['@id', 'address', 'employee', 'openingHours', 'telephone'])
     assert.deepEqual(dentist[field], clinic[field]);
-  assert.equal(dentist.employee.knowsLanguage, 'en');
+  assert.deepEqual(dentist.employee.map(person => person.name), ['Dr. Ryan Kim', 'Dr. Joey Chung']);
+  for (const person of dentist.employee) assert.equal(person.knowsLanguage, 'en');
   assert.ok(home.includes('id="ryan-name"'));
   assert.ok(guide.includes('Exit 4 of Apgujeong Station'));
   assert.ok(guide.includes('verify your email'));

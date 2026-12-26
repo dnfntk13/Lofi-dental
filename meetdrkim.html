@@ -46,390 +46,121 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script src="/assets/visitor-attribution.js" defer></script>
     <script src="/assets/booking-funnel.js" defer></script>
-    <title>Meet Dr. Ryan Kim | lofi esthetic dentistry Seoul</title>
-    <meta name="description" content="Meet Dr. Ryan Kim and learn about his education and clinical background at lofi esthetic dentistry in Seoul." />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
-    <link rel="canonical" href="https://lofiesthetic.com/meetdrkim.html" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="lofi esthetic dentistry" />
-    <meta property="og:title" content="Meet Dr. Ryan Kim | lofi esthetic dentistry Seoul" />
-    <meta property="og:description" content="Meet Dr. Ryan Kim and learn about his education and clinical background at lofi esthetic dentistry in Seoul." />
-    <meta property="og:url" content="https://lofiesthetic.com/meetdrkim.html" />
-    <meta property="og:locale" content="en_US" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Nunito+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <style>
-      @font-face {
-        font-family: "Paperlogy";
-        src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-4Regular.woff2") format("woff2");
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-      }
-
-      @font-face {
-        font-family: "Paperlogy";
-        src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/2408-3@1.0/Paperlogy-7Bold.woff2") format("woff2");
-        font-weight: 700;
-        font-style: normal;
-        font-display: swap;
-      }
-
-      :root {
-        color-scheme: light;
-        --bg-cream: #fbfaff;
-        --bg-mist: #f0edfb;
-        --ink: #3b2b78;
-        --line: rgba(137, 117, 213, 0.2);
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: "Nunito Sans", "Segoe UI", "Helvetica Neue", sans-serif;
-        color: var(--ink);
-        background:
-          radial-gradient(circle at 12% 8%, rgba(137, 117, 213, 0.18), transparent 42%),
-          radial-gradient(circle at 88% 14%, rgba(103, 128, 245, 0.2), transparent 46%),
-          linear-gradient(180deg, #f8faff 0%, var(--bg-cream) 48%, var(--bg-mist) 100%);
-      }
-
-      .page {
-        width: min(1120px, 92vw);
-        margin: 0 auto;
-        padding: 28px 0 76px;
-      }
-
-      .topbar {
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        gap: 18px;
-        flex-wrap: wrap;
-      }
-
-      .logo-link {
-        display: inline-block;
-        color: inherit;
-        text-decoration: none;
-        line-height: 0;
-      }
-
-      .logo-img {
-        max-width: 432px;
-        height: auto;
-        display: block;
-        margin-left: -10px;
-      }
-
-      .nav-back {
-        margin-left: auto;
-        display: flex;
-        gap: 12px;
-        align-items: center;
-      }
-
-      .nav-back a {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 36px;
-        height: 36px;
-        text-decoration: none;
-        color: var(--ink);
-        line-height: 1;
-        transition: 180ms ease;
-      }
-
-      .nav-back svg {
-        width: 22px;
-        height: 22px;
-        display: block;
-        stroke-width: 1.9;
-      }
-
-      .nav-back a:hover {
-        transform: translateX(-2px);
-      }
-
-      main {
-        margin-top: 40px;
-      }
-
-      .profile-layout {
-        display: grid;
-        grid-template-columns: minmax(260px, 420px) minmax(260px, 1fr);
-        gap: 24px;
-        align-items: center;
-        margin: 32px auto 0;
-        animation: rise 780ms ease both;
-      }
-
-      .video-section {
-        width: 100%;
-      }
-
-      .profile-title {
-        margin: 0 0 14px;
-        font-family: "Paperlogy", "Nunito Sans", "Segoe UI", sans-serif;
-        font-size: clamp(2rem, 4vw, 3rem);
-        line-height: 1;
-        font-weight: 700;
-        color: var(--ink);
-      }
-
-      .profile-role {
-        margin: 0 0 18px;
-        line-height: 1.6;
-      }
-
-      .profile-role a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-
-      .career-highlight {
-        padding: 28px;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 14px 30px rgba(32, 49, 43, 0.06);
-      }
-
-      .career-highlight h1 {
-        margin: 0 0 18px;
-        font-size: clamp(1.6rem, 3vw, 2.35rem);
-        line-height: 1.08;
-        font-weight: 600;
-      }
-
-      .career-list {
-        display: grid;
-        gap: 10px;
-        margin: 0;
-        padding: 0;
-      }
-
-      .career-item {
-        display: grid;
-        grid-template-columns: 94px minmax(0, 1fr);
-        gap: 14px;
-        align-items: baseline;
-        padding-left: 14px;
-        border-left: 2px solid rgba(137, 117, 213, 0.32);
-        line-height: 1.55;
-      }
-
-      .career-year,
-      .career-text {
-        margin: 0;
-      }
-
-      .career-year {
-        color: var(--soft-ink);
-        font-weight: 700;
-      }
-
-      .cta-row {
-        display: flex;
-        gap: 10px;
-        flex-wrap: wrap;
-        margin-top: 18px;
-      }
-
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 46px;
-        padding: 0 20px;
-        border: 1px solid rgba(31, 45, 102, 0.16);
-        border-radius: 999px;
-        background: var(--ink);
-        color: #fff;
-        font-weight: 700;
-        text-decoration: none;
-        white-space: nowrap;
-        box-shadow: 0 12px 24px rgba(31, 45, 102, 0.18);
-        transition: transform 180ms ease, box-shadow 180ms ease;
-      }
-
-      .sticky-appointment {
-        position: fixed;
-        right: 28px;
-        bottom: 28px;
-        z-index: 20;
-        white-space: nowrap;
-      }
-
-      .btn:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 16px 30px rgba(31, 45, 102, 0.22);
-      }
-
-      .btn-secondary {
-        background: rgba(255, 255, 255, 0.96);
-        color: var(--ink);
-      }
-
-      .video-frame {
-        position: relative;
-        width: 100%;
-        aspect-ratio: 9 / 16;
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.92);
-        box-shadow: 0 14px 30px rgba(32, 49, 43, 0.06);
-      }
-
-      .video-frame iframe {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-        border: 0;
-      }
-
-      body.play-mode .nav-back,
-      body.play-mode .sticky-appointment,
-      body.play-mode .consult-chat-launch,
-      body.play-mode .consult-chat-panel {
-        display: none !important;
-      }
-
-      @keyframes rise {
-        from {
-          opacity: 0;
-          transform: translateY(16px);
+    <title>Dr. Ryan Kim | Education and experience | lofi esthetic dentistry</title>
+    <meta name="description" content="Dr. Ryan Kim founded lofi esthetic dentistry in Apgujeong, Seoul in 2026. He graduated from NYU College of Dentistry in 2018 and trained in general practice at Brookdale Hospital and Interfaith Hospital in New York.">
+    <meta name="robots" content="index, follow, max-image-preview:large">
+    <link rel="canonical" href="https://lofiesthetic.com/meetdrkim.html">
+    <link rel="alternate" hreflang="en" href="https://lofiesthetic.com/meetdrkim.html">
+    <link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/meetdrkim-ko.html">
+    <link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/meetdrkim.html">
+    <meta property="og:type" content="profile">
+    <meta property="og:site_name" content="lofi esthetic dentistry">
+    <meta property="og:title" content="Dr. Ryan Kim | Education and experience | lofi esthetic dentistry">
+    <meta property="og:description" content="Dr. Ryan Kim founded lofi esthetic dentistry in Apgujeong, Seoul in 2026. He graduated from NYU College of Dentistry in 2018 and trained in general practice at Brookdale Hospital and Interfaith Hospital in New York.">
+    <meta property="og:image" content="https://lofiesthetic.com/assets/story/collaboration.jpg">
+    <meta property="og:url" content="https://lofiesthetic.com/meetdrkim.html">
+    <meta property="og:locale" content="en_US">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "ProfilePage",
+          "@id": "https://lofiesthetic.com/meetdrkim.html#profile",
+          "url": "https://lofiesthetic.com/meetdrkim.html",
+          "name": "Dr. Ryan Kim | Education and experience | lofi esthetic dentistry",
+          "description": "Dr. Ryan Kim founded lofi esthetic dentistry in Apgujeong, Seoul in 2026. He graduated from NYU College of Dentistry in 2018 and trained in general practice at Brookdale Hospital and Interfaith Hospital in New York.",
+          "inLanguage": "en",
+          "dateModified": "2026-12-26",
+          "mainEntity": {
+            "@type": "Person",
+            "@id": "https://lofiesthetic.com/#ryan-name",
+            "name": "Dr. Ryan Kim",
+            "alternateName": "김대웅",
+            "jobTitle": "Founder & Lead Doctor",
+            "url": "https://lofiesthetic.com/meetdrkim.html",
+            "image": "https://lofiesthetic.com/assets/story/collaboration.jpg",
+            "worksFor": {
+              "@id": "https://lofiesthetic.com/#clinic"
+            },
+            "knowsLanguage": "en",
+            "alumniOf": [
+              {
+                "@type": "CollegeOrUniversity",
+                "name": "NYU College of Dentistry"
+              }
+            ],
+            "description": "Dr. Ryan Kim founded lofi esthetic dentistry in Apgujeong, Seoul in 2026. He graduated from NYU College of Dentistry in 2018 and trained in general practice at Brookdale Hospital and Interfaith Hospital in New York.",
+            "mainEntityOfPage": {
+              "@id": "https://lofiesthetic.com/meetdrkim.html#profile"
+            }
+          },
+          "publisher": {
+            "@id": "https://lofiesthetic.com/#clinic"
+          }
+        },
+        {
+          "@type": "Dentist",
+          "@id": "https://lofiesthetic.com/#clinic",
+          "name": "lofi esthetic dentistry",
+          "url": "https://lofiesthetic.com/",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "3F, 49 Apgujeong-ro 28-gil",
+            "addressLocality": "Gangnam-gu",
+            "addressRegion": "Seoul",
+            "addressCountry": "KR"
+          },
+          "telephone": "+82-10-2984-8823"
         }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      @media (max-width: 820px) {
-        .profile-layout {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      @media (max-width: 640px) {
-        .page {
-          width: min(560px, 92vw);
-        }
-
-        .video-frame {
-          border-radius: 14px;
-        }
-
-        .career-highlight {
-          padding: 22px;
-          border-radius: 14px;
-        }
-
-        .career-item {
-          grid-template-columns: 1fr;
-          gap: 2px;
-        }
-
-        .cta-row {
-          display: grid;
-        }
-
-        .btn {
-          width: 100%;
-        }
-
-        .sticky-appointment {
-          right: 18px;
-          bottom: 18px;
-          left: 18px;
-        }
-      }
-    </style>
-  <link rel="stylesheet" href="/assets/site-refinement.css?v=20261001">
-</head>
+      ]
+    }
+    </script>
+    <link rel="stylesheet" href="/assets/doctor-profile.css?v=20261226">
+  </head>
   <body>
-    <div class="page">
-      <header class="topbar">
-        <a class="logo-link" href="/" aria-label="lofi esthetic dentistry English home">
-          <img src="assets/lofi-logo-violet.png" alt="lofi esthetic dentistry" class="logo-img" />
-        </a>
-        <nav class="nav-back">
-          <a href="/" aria-label="Back">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M15 18 9 12l6-6" />
-            </svg>
-          </a>
-        </nav>
-      </header>
-
-      <main>
-        <div class="profile-layout">
-          <section class="video-section" aria-label="Meet Dr. Ryan Kim video">
-            <h1 class="profile-title">Meet Dr. Ryan Kim</h1>
-            <p class="profile-role">Dr. Ryan Kim is a co-founder and the Chief Dental Officer of <a href="https://www.concourse.to/en/clinics/lofi-esthetic-dentistry?utm_source=lofiesthetic.com&amp;utm_medium=referral&amp;utm_campaign=lofi_doctor" target="_blank" rel="noopener">Concourse</a>.</p>
-            <div class="video-frame">
-              <iframe
-                src="https://www.youtube.com/embed/Bx5JKsYzP-Y?playsinline=1"
-                title="Dr. Ryan Kim: My thoughts on quality vs affordable dentistry"
-                referrerpolicy="strict-origin-when-cross-origin"
-                allow="encrypted-media; picture-in-picture; fullscreen"
-                allowfullscreen
-              ></iframe>
-            </div>
-            <p><a href="https://www.instagram.com/reel/Dft6Z2JJN8A/">Watch the original reel on Instagram</a></p>
-          </section>
-
-          <section class="career-highlight" aria-labelledby="career-title">
-            <h1 id="career-title">Career Highlights</h1>
-            <div class="career-list">
-              <article class="career-item">
-                <p class="career-year">2018</p>
-                <p class="career-text">Dental School Graduate · NYU College of Dentistry</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2018–2020</p>
-                <p class="career-text">Dental Corpsman · Republic of Korea Army</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2021</p>
-                <p class="career-text">Associate Dentist · Seoul Naeun Dental</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2022</p>
-                <p class="career-text">Associate Dentist · Michigan Dental</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2023</p>
-                <p class="career-text">General Practice Residency (GPR) · Brookdale Hospital</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2024</p>
-                <p class="career-text">General Practice Residency (GPR), Second Year · Interfaith Hospital</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2025</p>
-                <p class="career-text">Associate Dentist · Castle Bubu Dental &amp; Smile Studios Dental</p>
-              </article>
-              <article class="career-item">
-                <p class="career-year">2026</p>
-                <p class="career-text">Founder &amp; Lead Doctor · lofi esthetic dentistry</p>
-              </article>
-            </div>
-          </section>
-        </div>
-      </main>
-      <a class="btn sticky-appointment" href="/reservation/index.html">Book your appointment</a>
-    </div>
+    <header>
+      <a href="/"><img width="124" src="/assets/lofi-logo-violet.png" alt="lofi esthetic dentistry"></a>
+      <nav class="nav-back">
+        <a href="/#meet-our-doctors">Our doctors</a>
+        <a href="/meetdrkim-ko.html" hreflang="ko" lang="ko">한국어</a>
+      </nav>
+    </header>
+    <main>
+      <div class="identity">
+        <p class="eyebrow">lofi esthetic dentistry · Founder &amp; Lead Doctor</p>
+        <h1>Dr. Ryan Kim <span lang="ko">김대웅</span></h1>
+        <p>Dr. Ryan Kim founded lofi esthetic dentistry in Apgujeong, Seoul in 2026. He graduated from NYU College of Dentistry in 2018 and trained in general practice at Brookdale Hospital and Interfaith Hospital in New York.</p>
+        <p class="profile-role">Dr. Ryan Kim is a co-founder and the Chief Dental Officer of <a href="https://www.concourse.to/en/clinics/lofi-esthetic-dentistry?utm_source=lofiesthetic.com&amp;utm_medium=referral&amp;utm_campaign=lofi_doctor" target="_blank" rel="noopener">Concourse</a>.</p>
+      </div>
+      <figure class="portrait ryan"><img src="/assets/story/collaboration.jpg" width="3024" height="4032" alt="Dr. Ryan Kim · 김대웅"></figure>
+      <div class="background">
+        <h2>Education</h2>
+        <ul>
+          <li><span class="year">2018</span><span>Dental School Graduate · NYU College of Dentistry</span></li>
+        </ul>
+        <h2>Professional experience</h2>
+        <ul>
+          <li><span class="year">2026</span><span>Founder &amp; Lead Doctor · lofi esthetic dentistry</span></li>
+          <li><span class="year">2025</span><span>Associate Dentist · Castle Bubu Dental &amp; Smile Studios Dental</span></li>
+          <li><span class="year">2024</span><span>General Practice Residency (GPR), Second Year · Interfaith Hospital</span></li>
+          <li><span class="year">2023</span><span>General Practice Residency (GPR) · Brookdale Hospital</span></li>
+          <li><span class="year">2022</span><span>Associate Dentist · Michigan Dental</span></li>
+          <li><span class="year">2021</span><span>Associate Dentist · Seoul Naeun Dental</span></li>
+          <li><span class="year">2018–2020</span><span>Dental Corpsman · Republic of Korea Army</span></li>
+        </ul>
+      </div>
+      <section class="film" aria-label="Dr. Ryan Kim’s introduction">
+        <h2>Quality and affordability in dentistry</h2>
+        <iframe loading="lazy" src="https://www.youtube.com/embed/Bx5JKsYzP-Y?playsinline=1" title="Dr. Ryan Kim: My thoughts on quality vs affordable dentistry" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+        <a href="https://www.instagram.com/reel/Dft6Z2JJN8A/">Watch the original reel on Instagram</a>
+      </section>
+    </main>
+    <footer>
+      <a href="/#meet-our-doctors">All doctors</a>
+      <a href="/meetdrchung.html">Dr. Joey Chung →</a>
+    </footer>
+    <a class="btn sticky-appointment" href="/reservation/index.html">Book your appointment</a>
     <script>
       (function () {
         var params = new URLSearchParams(window.location.search);

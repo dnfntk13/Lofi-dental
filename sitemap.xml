@@ -2,14 +2,14 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://lofiesthetic.com/</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/" />
     <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/korean" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/" />
   </url>
   <url>
     <loc>https://lofiesthetic.com/korean</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/" />
     <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/korean" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/" />
@@ -43,13 +43,37 @@
   </url>
   <url>
     <loc>https://lofiesthetic.com/meetdrkim.html</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/meetdrkim.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/meetdrkim-ko.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/meetdrkim.html" />
+  </url>
+  <url>
+    <loc>https://lofiesthetic.com/meetdrkim-ko.html</loc>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/meetdrkim.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/meetdrkim-ko.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/meetdrkim.html" />
+  </url>
+  <url>
+    <loc>https://lofiesthetic.com/meetdrchung.html</loc>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/meetdrchung.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/meetdrchung-ko.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/meetdrchung.html" />
+  </url>
+  <url>
+    <loc>https://lofiesthetic.com/meetdrchung-ko.html</loc>
+    <lastmod>2026-12-26</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://lofiesthetic.com/meetdrchung.html" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://lofiesthetic.com/meetdrchung-ko.html" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://lofiesthetic.com/meetdrchung.html" />
   </url>
   <url>
     <loc>https://lofiesthetic.com/contact-options.html</loc>
     <lastmod>2026-12-23</lastmod>
   </url>
-  <url><loc>https://lofiesthetic.com/english-dentist-seoul.html</loc><lastmod>2026-12-20</lastmod></url>
+  <url><loc>https://lofiesthetic.com/english-dentist-seoul.html</loc><lastmod>2026-12-26</lastmod></url>
   <url><loc>https://lofiesthetic.com/teeth-whitening-seoul.html</loc><lastmod>2026-12-16</lastmod></url>
   <url><loc>https://lofiesthetic.com/smile-makeover-seoul.html</loc></url>
   <url><loc>https://lofiesthetic.com/dental-implants-seoul.html</loc><lastmod>2026-12-17</lastmod></url>
